@@ -7,7 +7,9 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | Fayl | Vazifasi |
 |---|---|
 | src/character.js | Personaj modeli va animatsiyasi |
-| src/player.js | Harakat, kamera, qurol |
+| src/player.js | Harakat, kamera, otish |
+| src/moves.js | Parkur: to'siqdan oshish va sirpanish pozalari |
+| src/weapons.js | Qurollar (`WEAPONS`) va kuchaytirishlar (`UPGRADES`): zarar, o'qdon, tezlik |
 | src/enemies.js | Robotlar va boss (jon, tezlik: `TYPES`) |
 | src/world.js | Xarita, to'qnashuv, yo'l topish |
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |

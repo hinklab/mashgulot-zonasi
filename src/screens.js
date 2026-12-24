@@ -2,6 +2,12 @@ const $ = (id) => document.getElementById(id);
 const num = (n) => Math.round(n).toLocaleString('ru');
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 const ICONS = {
+  chain: 'M13 2.5L5 13.5h5.5L9.5 21.5L19 9.5h-6z',
+  leech: 'M12 20.5C5 15.5 3 12 3 8.7A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 9 1.7c0 3.3-2 6.8-9 11.8zM12 10v5M9.5 12.5h5',
+  spear: 'M4.5 19.5L17 7M13.5 4.5l6-.500-.500 6zM4 14v6h6',
+  roll: 'M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 9v3l2 1.5',
+  crit: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4',
+  boom: 'M12 2.5l2.2 5.3L19.5 5l-1.7 5.3L22 13l-5 1.2l.800 5.3l-4.6-2.8L9.5 21l-.700-5l-6-.500L7 12L3.5 7.5l5.7.800z',
   dmg: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM12 11.5v1',
   hp: 'M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5c-4.4-1.6-7.5-4.9-7.5-9.5V6zM12 8.5v6M9 11.5h6',
   reload: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4M12 8v4.2l2.8 1.8',
@@ -61,14 +67,14 @@ export class Screens {
     const g = this.g; this.#stats($('pstats'), [['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
     const u = g.upgradeList().filter((x) => x.n); $('pups').textContent = u.length ? 'Kuchaytirishlar: ' + u.map((x) => x.name + (x.n > 1 ? ` \u00d7${x.n}` : '')).join(', ') : '';
   }
-  upgrades(list, wave, cb) {
-    $('upS').textContent = `Keyingi: ${wave + 1}-to\u2018lqin, ${NEXT[wave + 1]}`;
+  upgrades(list, wave, gun, cb) {
+    $('upS').textContent = (gun ? `Yangi qurol: ${gun.name}. ` : '') + `Keyingi: ${wave + 1}-to\u2018lqin, ${NEXT[wave + 1]}`;
     $('cards').replaceChildren(...list.map((u, i) => {
       const b = el('button', 'card'), top = el('span', 'ctop'), rows = el('span', 'crows'); if (!i) b.dataset.first = '';
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(svg.namespaceURI, 'path'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[u.icon]); svg.append(p);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(svg.namespaceURI, 'path'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[u.id]); svg.append(p);
       const k = el('kbd', '', i + 1); k.setAttribute('aria-hidden', 'true'); top.append(svg, k);
       for (const [name, from, to] of u.rows) { const r = el('span', 'crow'), v = el('span', 'cval'); v.append(el('i', '', from), ' \u2192 ', el('b', '', to)); r.append(el('span', '', name), v); rows.append(r); }
-      b.append(top, el('strong', '', u.name), rows, el('small', '', u.n ? `Olingan: ${u.n} marta` : 'Yangi')); b.onclick = () => cb(u); return b;
+      b.append(top, el('strong', '', u.name)); if (u.desc) b.append(el('span', 'cdesc', u.desc)); b.append(rows, el('small', '', u.n ? `Olingan: ${u.n} marta` : 'Hali olinmagan')); b.onclick = () => cb(u); return b;
     }));
   }
   end(win, s) {

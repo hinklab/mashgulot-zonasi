@@ -1,7 +1,8 @@
 // Sinov boti: brauzerda import('/sim.js') orqali ishlaydi, o'yinga kirmaydi
 import * as THREE from 'three';
-export function makeBot(g, skill = 0.035) {
-  let t = 0, sx = 1, wob = 0; const w = g.world, a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+/** guns: false - faqat miltiq (solishtirish uchun) */
+export function makeBot(g, skill = 0.035, guns = true) {
+  let sw = 0, t = 0, sx = 1, wob = 0; const w = g.world, a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
   return (I, dt) => {
     const P = g.player; t += dt; if (t > 1.1) { t = 0; sx = Math.random() < .5 ? -1 : 1; }
     a.set(P.pos.x, P.pos.y + 1.4, P.pos.z); let best = null, bd = 1e9;
@@ -14,11 +15,11 @@ export function makeBot(g, skill = 0.035) {
       if (bd < 45 && Math.abs(dy) < .14) I.fire = true;
       if (bd < 7) I.back = 1; else if (bd > 16) I.fwd = 1; if (sx > 0) I.left = 1; else I.right = 1; if (bd < 2.6 && Math.random() < dt * 3) I.rollPressed = true;
       for (const v of g.waves) if (Math.abs(Math.hypot(P.pos.x - v.p.x, P.pos.z - v.p.z) - v.r) < 2.6) I.jumpPressed = true; for (const s of g.strikes) if (Math.hypot(P.pos.x - s.p.x, P.pos.z - s.p.z) < s.r) I.rollPressed = true; if (bd > 6 && bd < 25 && Math.random() < dt * .25) I.spearPressed = true; }
-    if (pk) go(pk.x, pk.z); if (Math.random() < dt * .25) I.jumpPressed = true;
+    if (guns && best && (sw -= dt) <= 0 && P.reloadT < 0) { const k = bd < 8 ? 1 : bd > 24 && bd < 60 ? 2 : 0, w = k < P.owned && P.mags[k] + P.spare > 0 ? k : 0; if (w !== P.wi) { I.weapon = w; sw = 1.5; } } if (pk) go(pk.x, pk.z); if (Math.random() < dt * .25) I.jumpPressed = true;
   };
 }
-export function run(g, max = 700, skill) {
-  g.renderer.setAnimationLoop(null); g.start(); g.bot = makeBot(g, skill); const log = []; let t = 0, wave = 0, t0 = 0, bad = 0, oob = 0, stuck = {}; const cam = g.camera;
+export function run(g, max = 700, skill, guns) {
+  g.renderer.setAnimationLoop(null); g.start(); g.bot = makeBot(g, skill, guns); const log = []; let t = 0, wave = 0, t0 = 0, bad = 0, oob = 0, stuck = {}; const cam = g.camera;
   while (t < max && g.state !== 'end') {
     if (g.state === 'upgrade') { document.querySelectorAll('.card')[log.length % 3].click(); continue; } if (g.state !== 'play') g.state = 'play';
     g.step(1 / 60 * g.slow); g.player.updateCamera(1 / 60, cam); t += 1 / 60; if (g.wave !== wave) { wave = g.wave; t0 = t; } if (g.between && log.length < wave) log.push({ wave, sec: Math.round(t - t0), hp: Math.round(g.player.hp), res: g.player.reserve });

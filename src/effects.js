@@ -38,7 +38,7 @@ export class Effects {
     this.bm = this.#inst(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 0.14, 0.04), fog: false }), MAXB);
     // Tracer, chaqnash, halqa
     const tg = new THREE.CylinderGeometry(0.014, 0.014, 1, 5); tg.rotateX(Math.PI / 2); tg.translate(0, 0, 0.5);
-    this.tr = Array.from({ length: 16 }, () => this.#mesh(tg, add({ color: new THREE.Color(2.6, 1.7, 0.7) }))); this.ti = 0;
+    this.tr = Array.from({ length: 30 }, () => this.#mesh(tg, add({ color: new THREE.Color(2.6, 1.7, 0.7) }))); this.ti = 0;
     this.fl = Array.from({ length: 14 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial(add({ map: glow }))); s.visible = false; scene.add(s); s.userData.l = 0; return s; }); this.fi = 0;
     const rg = new THREE.RingGeometry(0.86, 1, 56); rg.rotateX(-Math.PI / 2);
     this.rg = Array.from({ length: 12 }, () => this.#mesh(rg, add({ side: THREE.DoubleSide }))); this.ri = 0;
@@ -69,8 +69,14 @@ export class Effects {
     const s = this.fl[this.fi]; this.fi = (this.fi + 1) % this.fl.length;
     s.position.copy(pos); s.scale.setScalar(size); s.material.color.setRGB(...COLORS[col]); s.material.rotation = rand(6); s.visible = true; s.userData.l = s.userData.L = life;
   }
-  tracer(a, b) {
-    const m = this.tr[this.ti]; this.ti = (this.ti + 1) % this.tr.length; m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, Math.max(0.1, a.distanceTo(b))); m.visible = true; m.userData.l = m.userData.L = 0.07;
+  tracer(a, b, col = null, life = 0.07) {
+    const m = this.tr[this.ti]; this.ti = (this.ti + 1) % this.tr.length; m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, Math.max(0.1, a.distanceTo(b))); m.visible = true; m.userData.l = m.userData.L = life; col ? m.material.color.setRGB(...COLORS[col]) : m.material.color.setRGB(2.6, 1.7, 0.7);
+  }
+  /** Siniq chaqmoq chizig'i */
+  bolt(a, b) {
+    let p = a; const w = Math.min(0.5, a.distanceTo(b) * 0.12);
+    for (let i = 1; i <= 4; i++) { const q = i === 4 ? b : V().lerpVectors(a, b, i / 4).add(_v.set(rand(-w, w), rand(-w, w), rand(-w, w))); this.tracer(p, q, 'blue', 0.16); p = q; }
+    this.flash(b, 0.9, 'blue', 0.12); this.burst(b, 8, 4, 'blue', { life: 0.3, size: 0.1 });
   }
   muzzle(pos) { this.flash(pos, 0.75, 'spark', 0.05); this.muzzleLight.position.copy(pos); this.muzzleLight.intensity = 26; }
   hole(pos, n) {

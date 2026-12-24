@@ -1,6 +1,6 @@
 import { clamp } from './util.js';
 const $ = (id) => document.getElementById(id), body = document.body;
-const PRESS = { jump: 'jumpPressed', roll: 'rollPressed', reload: 'reloadPressed', spear: 'spearPressed' };
+const PRESS = { jump: 'jumpPressed', roll: 'rollPressed', reload: 'reloadPressed', spear: 'spearPressed' };        // qolganlari #down ichida
 const LOOK = 2.4;            // barmoq sichqonchaga qaraganda qisqaroq yo'l bosadi
 
 /** Telefon boshqaruvi: chapda joystik, o'ngda kamera va tugmalar */
@@ -26,7 +26,7 @@ export class Touch {
     if (k === 'pause') { this.g.pause(); return; }
     if (!k && e.clientX < innerWidth * 0.45 && ![...this.ptr.values()].some((q) => q.k === 'stick')) { p.k = 'stick'; this.#stick(p); }
     this.ptr.set(e.pointerId, p); btn?.classList.add('down');
-    if (k === 'fire') I.fire = I.firePressed = true; else if (k === 'aim') this.aim(!I.aim); else if (PRESS[k]) I[PRESS[k]] = true;
+    if (k === 'fire') I.fire = I.firePressed = true; else if (k === 'aim') this.aim(!I.aim); else if (k === 'gun') I.cycle = 1; else if (PRESS[k]) I[PRESS[k]] = true;
   }
   #move(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return; e.preventDefault();
@@ -50,6 +50,6 @@ export class Touch {
   /** Nayzalar soni va qayta o'qlash holati */
   update(p) {
     if (!this.on) return; const u = this.g.ui; u.text('tSpN', p.spears); u.set('tSpear', p.spears > 0, (e, v) => e.classList.toggle('empty', !v));
-    u.set('tReload', p.reloadT >= 0 ? 'busy' : p.mag <= p.magSize * 0.34 && p.reserve ? 'need' : '', (e, v) => { e.classList.toggle('busy', v === 'busy'); e.classList.toggle('need', v === 'need'); });
+    u.set('tReload', p.reloadT >= 0 ? 'busy' : p.mag <= p.magSize * 0.34 && p.spare ? 'need' : '', (e, v) => { e.classList.toggle('busy', v === 'busy'); e.classList.toggle('need', v === 'need'); });
   }
 }

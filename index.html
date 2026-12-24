@@ -20,7 +20,7 @@
   <div class="tl"><canvas id="map" width="180" height="180"></canvas></div>
   <div class="tr"><div class="row"><span>To‘lqin</span><b id="wave">–</b></div><div class="row"><span>Dushman</span><b id="left">0</b></div><div class="row big"><span>Ochko</span><b id="score">0</b></div><em id="combo"></em><div id="feed"></div></div>
   <div class="bl"><div class="hp" id="hpBox"><span id="hpW"></span><div class="hpr"><b id="hpN">100</b><div id="floats"></div></div><div class="bar"><div id="hpG"></div><div id="hpB"></div></div></div></div>
-  <div class="br"><div class="sp"><i id="sp0"></i><i id="sp1"></i><span>Q</span></div><div id="ammo"><b id="mag">30</b><span id="res">150</span><div class="bar"><div id="rlB"></div></div></div></div>
+  <div class="br"><div class="sp"><div id="sps"></div><span>Q</span></div><div id="ammo"><div id="guns"></div><b id="mag">30</b><span id="res">150</span><div class="bar"><div id="rlB"></div></div></div></div>
   <div id="toast"></div>
 </div>
 
@@ -32,6 +32,7 @@
   <div id="tRoll" class="tb" data-b="roll" role="button" aria-label="Dumalab qochish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 12h.01"/></svg></div>
   <div id="tSpear" class="tb" data-b="spear" role="button" aria-label="Portlovchi nayza"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L17 7M13 5l6-1-1 6zM5 15v4h4"/></svg><b id="tSpN">2</b></div>
   <div id="tReload" class="tb" data-b="reload" role="button" aria-label="Qayta o‘qlash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4"/></svg></div>
+  <div id="tGun" class="tb" data-b="gun" role="button" aria-label="Qurolni almashtirish" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></div>
   <div id="tPause" class="tb" data-b="pause" role="button" aria-label="Pauza"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></div>
 </div>
 <div id="turn" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2"/></svg><b>Telefonni yotiq ushlang</b><p>Ekran aylanmasa, telefonda avtomatik burilishni yoqing.</p><button id="turnB">Pauza</button></div>
@@ -52,10 +53,11 @@
       <div><dt><kbd>Shift</kbd></dt><dd>Tez yugurish</dd></div>
       <div><dt><kbd>Chap tugma</kbd></dt><dd>Otish</dd></div>
       <div><dt><kbd>O‘ng tugma</kbd></dt><dd>Aniq nishon</dd></div>
-      <div><dt><kbd>Space</kbd></dt><dd>Sakrash</dd></div>
-      <div><dt><kbd>C</kbd></dt><dd>Dumalab qochish</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Sakrash, oshib o‘tish</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd>Dumalash, sirpanish</dd></div>
       <div><dt><kbd>Q</kbd></dt><dd>Portlovchi nayza</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Qayta o‘qlash</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Qurol tanlash</dd></div>
       <div><dt><kbd>Esc</kbd><kbd>P</kbd></dt><dd>Pauza</dd></div>
     </dl>
     <dl id="keysT" class="tk">
@@ -64,10 +66,11 @@
       <div><dt><kbd>O‘ng tomon</kbd></dt><dd>Kamera</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11z"/></svg></kbd></dt><dd>Otish</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M12 9.5v5M9.5 12h5"/></svg></kbd></dt><dd>Aniq nishon</dd></div>
-      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M6.5 9.5L12 4l5.5 5.5M5 20h14"/></svg></kbd></dt><dd>Sakrash</dd></div>
-      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 12h.01"/></svg></kbd></dt><dd>Dumalab qochish</dd></div>
+      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M6.5 9.5L12 4l5.5 5.5M5 20h14"/></svg></kbd></dt><dd>Sakrash, oshib o‘tish</dd></div>
+      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 12h.01"/></svg></kbd></dt><dd>Dumalash, sirpanish</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L17 7M13 5l6-1-1 6zM5 15v4h4"/></svg></kbd></dt><dd>Portlovchi nayza</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4"/></svg></kbd></dt><dd>Qayta o‘qlash</dd></div>
+      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5h12l1-1.5h3v1.5h4V12h-7l-1 2h-2.5l-1 4.5H8L9 14H6l-4 2z"/></svg></kbd></dt><dd>Qurolni almashtirish</dd></div>
     </dl>
   </div>
 </section>
@@ -92,7 +95,7 @@
   <div class="col side"><div id="pstats" class="stats"></div><p id="pups"></p><div id="pkeys"></div></div>
 </div></section>
 
-<section id="upgrade" class="screen center" role="dialog" aria-modal="true" aria-labelledby="upT" aria-describedby="upS" hidden><div class="wide"><h2 id="upT">Kuchaytirishni tanlang</h2><p id="upS"></p><div id="cards"></div><p class="note">Har tanlovda +20 jon va kamida 150 ta zaxira o‘q ham olasiz.</p></div></section>
+<section id="upgrade" class="screen center" role="dialog" aria-modal="true" aria-labelledby="upT" aria-describedby="upS" hidden><div class="wide"><h2 id="upT">Kuchaytirishni tanlang</h2><p id="upS"></p><div id="cards"></div><p class="note">Har tanlovda +15% zarar, +20 jon va kamida 150 ta zaxira o‘q ham olasiz.</p></div></section>
 
 <section id="end" class="screen center" role="dialog" aria-modal="true" aria-labelledby="endT" aria-describedby="endS" hidden><div class="box">
   <h2 id="endT"></h2><p id="endS"></p>

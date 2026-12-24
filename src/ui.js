@@ -1,4 +1,5 @@
 import { clamp } from './util.js';
+import { WEAPONS } from './weapons.js';
 const $ = (id) => document.getElementById(id);
 const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#ff2a1a' };
 
@@ -35,14 +36,20 @@ export class UI {
   healed(n) { this.float('+' + n, 'heal'); this.pop('heal', [{ opacity: 0.8 }, { opacity: 0 }], 700); this.pop('hpN', [{ transform: 'scale(1.35)', color: '#6dffac' }, { transform: 'scale(1)' }], 450); this.hpShow = 2; }
   #ticks(n) { const NS = 'http://www.w3.org/2000/svg', g = $('ticks'); g.replaceChildren(); for (let i = 0; i < n; i++) { const a = (50 - (100 * i) / (n - 1)) * Math.PI / 180, l = document.createElementNS(NS, 'line'), c = Math.cos(a), s = Math.sin(a); l.setAttribute('x1', c * 74); l.setAttribute('y1', s * 74); l.setAttribute('x2', c * 86); l.setAttribute('y2', s * 86); g.append(l); } }
   #combatHud(dt, p) {
-    const k = p.hp / p.maxHp, m = p.mag / p.magSize, rl = p.reloadT >= 0, low = m <= 0.34, end = !p.mag && !p.reserve;
+    const k = p.hp / p.maxHp, m = p.mag / p.magSize, rl = p.reloadT >= 0, low = m <= 0.34, end = !p.mag && !p.spare;
     this.set('ticks', p.magSize, (e, n) => { this.#ticks(n); this.cache.on = null; });
     if (this.cache.on !== p.mag) { this.cache.on = p.mag; [...$('ticks').children].forEach((l, i) => l.setAttribute('class', i < p.mag ? '' : 'off')); }
     this.set('arcs', (rl ? 'rl ' : '') + (low ? 'low ' : '') + (k < 0.3 ? 'hurt' : ''), (e, v) => e.setAttribute('class', v));
     this.hpShow = Math.max(0, (this.hpShow || 0) - dt); this.set('arcH', k < 0.5 || this.hpShow > 0 ? 1 : 0, (e, v) => (e.style.opacity = v)); this.set('arcHB', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v)); this.set('arcHG', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v));
     this.set('ring', rl ? Math.round(p.reloadT * 100) : 0, (e, v) => { e.style.strokeDashoffset = 100 - v; }); this.set('crossW', rl, (e, v) => (e.style.opacity = v ? 0 : 1));
-    const txt = p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.reserve ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : '';
+    const txt = p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.spare ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : '';
     this.text('prompt', txt); this.set('promptC', end ? 'warn' : '', (e, v) => (e.className = v)); this.text('hpW', k < 0.3 && !p.dead ? 'Jon kam' : '');
+  }
+  /** Qurollar ro'yxati (kompyuter) va almashtirish tugmasi (telefon) */
+  #guns(p) {
+    const k = p.owned * 10 + p.wi; if (this.cache.guns === k) return; this.cache.guns = k;
+    $('guns').replaceChildren(...WEAPONS.slice(0, p.owned > 1 ? p.owned : 0).map((w, i) => { const d = document.createElement('div'), n = document.createElement('kbd'); n.textContent = i + 1; d.className = i === p.wi ? 'on' : ''; d.append(w.name, n); return d; }));
+    $('tGun').hidden = p.owned < 2; $('tGun').querySelector('path').setAttribute('d', p.W.icon);
   }
   damage(angle, dmg) { this.vig = clamp((this.vig || 0) + 0.2 + dmg / 60, 0, 1); this.hpShow = 2.5; this.float('\u2212' + Math.round(dmg), 'dmg'); this.pop('hpBox', [0, -4, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 320); this.pop('hpN', [{ transform: 'scale(1.35)', color: '#ff5438' }, { transform: 'scale(1)' }], 420); if (angle === null) return; const d = document.createElement('i'); d.style.transform = `rotate(${angle}rad)`; $('dirs').append(d); setTimeout(() => d.remove(), 900); }
   toast(a, b = '') { $('toast').innerHTML = ''; const h = document.createElement('b'), s = document.createElement('span'); h.textContent = a; s.textContent = b; $('toast').append(h, s); $('toast').classList.add('on'); this.toastT = 2.6; }
@@ -51,8 +58,9 @@ export class UI {
   update(dt) {
     const g = this.g, p = g.player;
     this.text('hpN', Math.ceil(p.hp)); this.set('hpB', Math.round((p.hp / p.maxHp) * 100), (e, v) => { e.style.transform = $('hpG').style.transform = `scaleX(${v / 100})`; e.parentNode.parentNode.classList.toggle('low', v < 30); });
-    this.text('mag', p.mag); this.text('res', p.reserve); this.set('ammo', p.reloadT >= 0 ? 'rl' : p.mag <= p.magSize * 0.34 ? 'low' : '', (e, v) => (e.className = v)); this.set('rlB', p.reloadT >= 0 ? Math.round(p.reloadT * 50) : 0, (e, v) => (e.style.transform = `scaleX(${v / 50})`));
-    this.set('sp0', p.spears > 0 ? 100 : Math.round(p.spearCd * 25) * 4, (e, v) => e.style.setProperty('--v', v + '%')); this.set('sp1', p.spears > 1 ? 100 : p.spears === 1 ? Math.round(p.spearCd * 25) * 4 : 0, (e, v) => e.style.setProperty('--v', v + '%'));
+    this.text('mag', p.mag); this.text('res', p.spare); this.#guns(p); this.set('ammo', p.reloadT >= 0 ? 'rl' : p.mag <= p.magSize * 0.34 ? 'low' : '', (e, v) => (e.className = v)); this.set('rlB', p.reloadT >= 0 ? Math.round(p.reloadT * 50) : 0, (e, v) => (e.style.transform = `scaleX(${v / 50})`));
+    this.set('sps', p.spearMax, (e, n) => { e.replaceChildren(...Array.from({ length: n }, () => document.createElement('i'))); this.cache.spv = null; });
+    const sv = p.spears + '|' + Math.round(p.spearCd * 25) * 4; if (this.cache.spv !== sv) { this.cache.spv = sv; [...$('sps').children].forEach((e, i) => e.style.setProperty('--v', (i < p.spears ? 100 : i === p.spears ? Math.round(p.spearCd * 25) * 4 : 0) + '%')); }
     this.text('score', g.score.toLocaleString('ru')); this.text('wave', g.wave ? `${g.wave}/5` : '\u2013'); this.text('left', g.remaining()); this.text('combo', g.combo > 1 ? `x${g.combo} seriya` : '');
     const boss = g.enemies.find((e) => e.type === 'boss'); this.set('boss', !!boss, (e, v) => (e.hidden = !v)); if (boss) this.set('bossB', Math.round((boss.hp / boss.maxHp) * 200), (e, v) => (e.style.transform = `scaleX(${v / 200})`));
     this.#speed(dt, p.rush * (1 - p.zoom)); this.#combatHud(dt, p); this.hitT -= dt; this.set('hit', this.hitT > 0, (e, v) => (e.style.opacity = v ? 1 : 0)); const gap = Math.round(5 + p.bloom * 12 + (p.aiming ? -2 : 3) + Math.min(6, Math.hypot(p.vel.x, p.vel.z))); this.set('cross', gap, (e, v) => e.style.setProperty('--g', v + 'px'));

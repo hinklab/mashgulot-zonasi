@@ -30,6 +30,10 @@ export class Sound {
     o.connect(g).connect(out || this.master); o.start(t); o.stop(t + dur + 0.02);
   }
   shot() { const k = rand(0.93, 1.07); this.noise({ dur: 0.13, f: 5200 * k, f2: 500, v: 0.42 }); this.tone({ dur: 0.09, f: 210 * k, f2: 55, type: 'triangle', v: 0.45 }); this.noise({ dur: 0.03, f: 4200, type: 'highpass', v: 0.16 }); }
+  shotgun() { const k = rand(0.94, 1.06); this.noise({ dur: 0.34, f: 3600 * k, f2: 180, v: 0.75 }); this.tone({ dur: 0.2, f: 150 * k, f2: 36, type: 'triangle', v: 0.8 }); this.noise({ at: 0.32, dur: 0.05, f: 1700, type: 'bandpass', q: 3, v: 0.3 }); this.noise({ at: 0.45, dur: 0.05, f: 2300, type: 'bandpass', q: 3, v: 0.3 }); }
+  sniper() { const k = rand(0.96, 1.04); this.noise({ dur: 0.5, f: 6500 * k, f2: 220, v: 0.6 }); this.tone({ dur: 0.3, f: 1500 * k, f2: 70, type: 'sawtooth', v: 0.22 }); this.tone({ dur: 0.24, f: 170, f2: 34, type: 'triangle', v: 0.7 }); }
+  swap() { this.noise({ dur: 0.05, f: 1500, type: 'bandpass', q: 3, v: 0.35 }); this.noise({ at: 0.09, dur: 0.05, f: 2500, type: 'bandpass', q: 3, v: 0.35 }); }
+  zap(pos) { this.noise({ dur: 0.16, f: 5200, f2: 1500, type: 'bandpass', q: 1.5, v: 0.4, pos }); this.tone({ dur: 0.12, f: 1900, f2: 300, type: 'sawtooth', v: 0.12, pos }); }
   lowAmmo(k) { this.tone({ dur: 0.045, f: 1500 + k * 1100, type: 'square', v: 0.05 + k * 0.05 }); }
   ready() { this.noise({ dur: 0.06, f: 2400, type: 'bandpass', q: 3, v: 0.5 }); this.tone({ dur: 0.09, f: 740, type: 'triangle', v: 0.17 }); this.tone({ at: 0.07, dur: 0.12, f: 1110, type: 'triangle', v: 0.17 }); }
   heart() { this.tone({ dur: 0.13, f: 68, f2: 42, v: 0.75 }); this.tone({ at: 0.2, dur: 0.15, f: 60, f2: 38, v: 0.55 }); }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Builder, Limb, V, rbox, cyl, sph, torus, tube, canvasTex, seeded, damp, lerp, clamp, smooth, Spring } from './util.js';
+import { VAULTS, SLIDE, kf } from './moves.js';
 
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
 const HIP = 0.8, PI = Math.PI;
@@ -239,10 +240,36 @@ function buildGun(M) {
   const mb = [[0, -0.05, 0.13, 0.08], [0, -0.115, 0.142, 0.18], [0, -0.175, 0.16, 0.3]];
   for (const [x, y, z, r] of mb) mag.add(M.bronze, rbox(0.042, 0.075, 0.078, 0.008), { p: [x, y, z], r: [-r, 0, 0] });
   mag.add(M.black, rbox(0.048, 0.02, 0.085, 0.006), { p: [0, -0.212, 0.172], r: [-0.3, 0, 0] });
-  const g = b.build(), m = mag.build(); g.add(m);
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.055, 0.73); g.add(muzzle);
-  return { g, mag: m, muzzle };
+  return finishGun(b, mag, 0.055, 0.73);
 }
+
+/** Pitra miltiq: qalin qo'sh stvol va dumaloq o'qdon */
+function buildShotgun(M) {
+  const b = new Builder(), mag = new Builder(), rz = [PI / 2, 0, 0];
+  b.add(M.black, rbox(0.07, 0.1, 0.26, 0.015), { p: [0, 0.045, 0.05] }); b.add(M.bronze, rbox(0.076, 0.03, 0.2, 0.008), { p: [0, 0.075, 0.05] });
+  b.add(M.black, rbox(0.045, 0.12, 0.055, 0.015), { p: [0, -0.045, -0.02], r: [0.35, 0, 0] }); b.add(M.black, torus(0.03, 0.006, PI, 12), { p: [0, 0, 0.045], r: [PI, PI / 2, 0] });
+  for (const x of [-0.024, 0.024]) { b.add(M.metal, cyl(0.024, 0.024, 0.46, 14), { p: [x, 0.066, 0.4], r: rz }); b.add(M.black, cyl(0.031, 0.031, 0.05, 14), { p: [x, 0.066, 0.62], r: rz }); }
+  b.add(M.leather, rbox(0.085, 0.06, 0.2, 0.02), { p: [0, 0.022, 0.32] }); for (let i = 0; i < 5; i++) b.add(M.black, rbox(0.09, 0.05, 0.012, 0.004), { p: [0, 0.018, 0.25 + i * 0.035] });
+  for (const z of [0.2, 0.48]) b.add(M.bronze, rbox(0.112, 0.064, 0.026, 0.01), { p: [0, 0.066, z] }); b.add(M.red, cyl(0.009, 0.009, 0.02, 8), { p: [0, 0.105, 0.6] });
+  b.add(M.leather, rbox(0.05, 0.09, 0.2, 0.02), { p: [0, 0.015, -0.17], r: [0.16, 0, 0] }); b.add(M.bronze, rbox(0.054, 0.11, 0.025, 0.01), { p: [0, 0, -0.27], r: [0.16, 0, 0] });
+  mag.add(M.bronze, cyl(0.075, 0.075, 0.075, 22), { p: [0, -0.07, 0.135], r: [0, 0, PI / 2] }); mag.add(M.black, cyl(0.055, 0.055, 0.082, 18), { p: [0, -0.07, 0.135], r: [0, 0, PI / 2] }); mag.add(M.blue, cyl(0.016, 0.016, 0.088, 12), { p: [0, -0.07, 0.135], r: [0, 0, PI / 2] });
+  return finishGun(b, mag, 0.066, 0.66);
+}
+/** Uzoq otar: uzun stvol, g'altaklar va katta optika */
+function buildSniper(M) {
+  const b = new Builder(), mag = new Builder(), rz = [PI / 2, 0, 0];
+  b.add(M.black, rbox(0.052, 0.085, 0.34, 0.012), { p: [0, 0.045, 0.08] }); b.add(M.bronze, rbox(0.058, 0.03, 0.26, 0.008), { p: [0, 0.03, 0.1] });
+  b.add(M.black, rbox(0.045, 0.12, 0.055, 0.015), { p: [0, -0.045, -0.02], r: [0.35, 0, 0] }); b.add(M.black, torus(0.03, 0.006, PI, 12), { p: [0, 0, 0.045], r: [PI, PI / 2, 0] });
+  b.add(M.metal, cyl(0.015, 0.018, 0.78, 14), { p: [0, 0.055, 0.6], r: rz }); b.add(M.black, rbox(0.056, 0.05, 0.22, 0.014), { p: [0, 0.03, 0.34] });
+  for (let i = 0; i < 5; i++) { b.add(M.bronze, cyl(0.031, 0.031, 0.022, 16), { p: [0, 0.055, 0.5 + i * 0.075], r: rz }); b.add(M.blue, cyl(0.024, 0.024, 0.014, 14), { p: [0, 0.055, 0.537 + i * 0.075], r: rz }); }
+  b.add(M.black, rbox(0.05, 0.045, 0.09, 0.012), { p: [0, 0.055, 0.99] });
+  b.add(M.black, cyl(0.03, 0.03, 0.26, 18), { p: [0, 0.158, 0.1], r: rz }); b.add(M.bronze, cyl(0.045, 0.036, 0.08, 20), { p: [0, 0.158, 0.25], r: rz }); b.add(M.bronze, cyl(0.036, 0.04, 0.05, 20), { p: [0, 0.158, -0.045], r: rz });
+  b.add(M.blue, cyl(0.038, 0.038, 0.006, 18), { p: [0, 0.158, 0.292], r: rz }); b.add(M.blue, cyl(0.026, 0.026, 0.006, 14), { p: [0, 0.158, -0.071], r: rz }); for (const z of [0.03, 0.17]) b.add(M.black, rbox(0.03, 0.06, 0.03, 0.006), { p: [0, 0.112, z] });
+  b.add(M.metal, cyl(0.014, 0.014, 0.16, 10), { p: [0, 0.055, -0.15], r: rz }); b.add(M.bronze, rbox(0.045, 0.12, 0.05, 0.015), { p: [0, 0.02, -0.24] }); b.add(M.leather, rbox(0.04, 0.035, 0.13, 0.014), { p: [0, 0.085, -0.15] });
+  mag.add(M.bronze, rbox(0.044, 0.12, 0.1, 0.01), { p: [0, -0.05, 0.15] }); mag.add(M.blue, rbox(0.048, 0.07, 0.014, 0.004), { p: [0, -0.05, 0.15] });
+  return finishGun(b, mag, 0.055, 1.05);
+}
+function finishGun(b, mag, y, z) { const g = b.build(), m = mag.build(), muzzle = new THREE.Object3D(); g.add(m); muzzle.position.set(0, y, z); g.add(muzzle); return { g, mag: m, muzzle }; }
 
 const _s = V(), _t = V(), _pole = V(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 
@@ -250,7 +277,7 @@ export class Character {
   constructor() {
     const M = this.M = materials();
     this.root = new THREE.Group();
-    this.tumble = new THREE.Group(); this.root.add(this.tumble);     // dumalash markazi
+    this.tumble = new THREE.Group(); this.tumble.rotation.order = 'ZYX'; this.root.add(this.tumble);     // dumalash markazi
     this.hips = new THREE.Group(); this.tumble.add(this.hips);
     this.hips.add(buildHips(M));
     this.torso = new THREE.Group(); this.torso.position.y = 0.1; this.hips.add(this.torso);
@@ -261,7 +288,7 @@ export class Character {
     this.head.add(buildHead(M));
     this.legs = [-1, 1].map((s) => new Limb(this.hips, 0.345, 0.345, ...buildLeg(M, s)));
     this.arms = [-1, 1].map((s) => new Limb(this.torso, 0.31, 0.31, ...buildArm(M, s)));
-    const gun = buildGun(M); this.gun = gun.g; this.mag = gun.mag; this.muzzle = gun.muzzle; this.torso.add(this.gun);
+    this.guns = [buildGun(M), buildShotgun(M), buildSniper(M)]; this.gun = new THREE.Group(); this.gun.add(...this.guns.map((x) => x.g)); this.torso.add(this.gun); this.swap = 0; this.setGun(0);
     this.spearProto = buildSpear(M);
     this.spears = [-1, 1].map((s) => {
       const m = this.spearProto.clone(); m.scale.setScalar(0.62); m.position.set(s * 0.13, 0.455, -0.308); m.rotation.set(-0.62, 0, -s * 0.5); this.torso.add(m); return m;
@@ -273,7 +300,9 @@ export class Character {
     this.sq = new Spring(1, 19, 0.36); this.tiltF = new Spring(0, 13, 0.42); this.tiltS = new Spring(0, 13, 0.42); this.headLag = new Spring(0, 15, 0.4); this.tailP = new Spring(0, 9, 0.32); this.tailY = new Spring(0, 8, 0.3);
     this.update(0.016, {});
   }
-  kick() { this.recoil = 1; }
+  kick(k = 1) { this.recoil = k; }
+  /** Qo'ldagi qurolni almashtiradi: pastga tushib, yangisi ko'tariladi */
+  setGun(i) { this.guns.forEach((x, j) => (x.g.visible = i === j)); this.mag = this.guns[i].mag; this.muzzle = this.guns[i].muzzle; this.swap = 1; }
   /** Siqilish (manfiy) yoki cho'zilish (musbat) turtkisi */
   squash(v) { this.sq.v += v; }
   /** Ryukzak ekrani: magazindagi o'q (orqa kameradan doim ko'rinadi) */
@@ -284,12 +313,14 @@ export class Character {
 
   /** s: {mx, mz, speed, grounded, sprint, aiming, pitch, reload(-1|0..1), roll(-1|0..1), dead, turn} */
   update(dt, s) {
-    const { mx = 0, mz = 0, speed = 0, grounded = true, sprint = false, aiming = false, pitch = 0, reload = -1, roll = -1, dead = false, turn = 0, weak = 0, ax = 0, az = 0, vy = 0, skid = 0, flip = -1 } = s;
+    const { mx = 0, mz = 0, speed = 0, grounded = true, sprint = false, aiming = false, pitch = 0, reload = -1, roll = -1, dead = false, turn = 0, weak = 0, ax = 0, az = 0, vy = 0, skid = 0, flip = -1, act = null } = s;
+    // act: { slide, kind, t, hands: [o'ng, chap] } - to'siqdan oshish yoki sirpanish
+    const pose = act ? (act.slide ? SLIDE : VAULTS[act.kind]) : null, aw = act ? smooth(act.t / (act.slide ? 0.14 : 0.16)) * (1 - smooth((act.t - 0.82) / 0.18)) : 0;
     this.t += dt; const t = this.t;
     this.run = damp(this.run, clamp(speed / 5, 0, 1.35), 12, dt);
     if (speed > 0.3) { this.mx = damp(this.mx, mx / speed, 14, dt); this.mz = damp(this.mz, mz / speed, 14, dt); }
     this.aim = damp(this.aim, aiming ? 1 : 0, aiming ? 26 : 8, dt); this.sprint = damp(this.sprint, sprint ? 1 : 0, 10, dt);
-    if (!grounded) this.land = 1; else this.land = damp(this.land, 0, 9, dt);
+    if (!grounded || (act && !act.slide && act.t > 0.6)) this.land = 1; else this.land = damp(this.land, 0, 9, dt);
     this.air = damp(this.air, grounded ? 0 : 1, 14, dt); this.recoil = damp(this.recoil, 0, 18, dt); this.hurt = damp(this.hurt, 0, 8, dt);
     this.weak = damp(this.weak, weak, 4, dt); this.dead = damp(this.dead, dead ? 1 : 0, 5, dt); this.pitch = damp(this.pitch, dead ? 0 : pitch, 25, dt);
     // ---- Qadam: tezlikka qarab yurishdan (doim yerda) yugurishga (parvoz bosqichi bor) o'tadi ----
@@ -314,17 +345,24 @@ export class Character {
     this.hips.position.set(-side * lerp(0.045, 0.016, g) * move, hipY - 0.8, 0);
     this.tumble.rotation.set(roll >= 0 ? smooth(roll) * TAU : flip >= 0 ? smooth(flip) * TAU : -this.dead * 1.5, 0, 0);
     this.tumble.position.y = lerp(0.8, 0.24, this.dead) - rolling * 0.2 + flipping * 0.25;
-    const twist = sw * lerp(0.17, 0.3, g) * move * this.dir * (1 - sk);
+    if (pose) {
+      const r = kf(act.t, pose.rot, _k), T = this.tumble; T.rotation.set(r[0] * aw, r[1] * aw, r[2] * aw); T.position.y = pose.ground ? lerp(0.8, kf(act.t, pose.hip, _k)[0], aw) : 0.8;
+      this.hips.position.multiplyScalar(1 - aw);
+    }
+    const twist = (1 - aw) * sw * lerp(0.17, 0.3, g) * move * this.dir * (1 - sk);
     const ch = Math.cos(this.hipYaw), sh = Math.sin(this.hipYaw), tx = tf * ch + ts * sh, tz = -(ts * ch - tf * sh);
     this.hips.rotation.set(tx * 0.45 - sk * 0.16 * this.dir, this.hipYaw + twist, -side * lerp(0.085, 0.05, g) * move + tz * 0.45);
-    const lean = (lerp(0.05, 0.14, g) + this.sprint * 0.33) * move * this.dir * (1 - sk) + tx - sk * 0.3 * this.dir, hunch = this.weak * 0.13;
+    const lean = (lerp(0.05, 0.14, g) + this.sprint * 0.4) * move * this.dir * (1 - sk) + tx - sk * 0.3 * this.dir, hunch = this.weak * 0.13;
     this.torso.rotation.set(lean * (1 - this.aim * 0.55) + hunch - Math.cos((v2 - 0.35) * TAU) * lerp(0.015, 0.045, g) * move + Math.max(rolling, flipping) * 0.8 - this.hurt * 0.3 - this.pitch * 0.25,
       -this.hipYaw - twist * lerp(1.7, 2.3, g) * (1 - this.aim * 0.35), side * lerp(0.06, 0.035, g) * move + tz + this.hurt * 0.12);
+    if (pose) { const r = kf(act.t, pose.torso, _k); _q2.setFromEuler(_e.set(r[0], r[1], r[2], 'XYZ')); this.torso.quaternion.slerp(_q2, aw); this.hips.quaternion.slerp(_q2.identity(), aw); }
     this.torso.scale.setScalar(1 + Math.sin(t * 2.2) * 0.008 * (1 - move));
     // Gavdaning umumiy burilishi: bosh va qurolni undan mustaqil barqaror tutish uchun
     const inv = _q.setFromEuler(this.torso.rotation).premultiply(_q2.setFromEuler(this.hips.rotation)).invert();
     _e.set(-this.pitch * 0.8 + this.sprint * 0.1 + tf * 0.35 + hunch * 0.5 + bob * 0.5, (clamp(turn, -0.8, 0.8) + Math.sin(t * 0.55) * Math.sin(t * 0.23) * 0.35 * (1 - move)) * (1 - this.aim), this.aim * 0.07 + this.headLag.step(-ts * 0.7, dt) + Math.sin(t * 1.3) * 0.02 * (1 - move), 'YXZ');
     this.head.quaternion.setFromEuler(_e).premultiply(inv); const curl = Math.max(rolling, flipping); if (curl > 0 || this.dead > 0.02) this.head.quaternion.slerp(_q2.identity(), Math.max(Math.min(1, curl * 1.6), this.dead));
+
+    if (pose) { const r = this.tumble.rotation; _q2.setFromEuler(_e.set(-r.x * 0.62 - this.torso.rotation.x * 0.5, -r.y * 0.6, -r.z * 0.45, 'YXZ')); this.head.quaternion.slerp(_q2, aw); this.torso.updateWorldMatrix(true, false); }
 
     // Oyoqlar: tayanch (tovon -> tovondan ko'tarilish -> barmoqdan itarish) va siltash
     const hq = _hq.setFromEuler(this.hips.rotation).invert(), md = _md.set(this.mx, 0, this.mz).normalize();
@@ -335,7 +373,7 @@ export class Character {
         foot = (off * lerp(0.6, 0.85, g) - (1 - smooth(q / 0.22)) * lerp(0.38, 0.12, g)) * move;
       } else {
         const q = (u - duty) / (1 - duty), e = q * q * (3 - 2 * q); along = lerp(-A, A, e) + Math.sin(q * PI) * (0.05 * g + this.sprint * 0.1) * move;
-        const heel = Math.sin(PI * Math.pow(q, 0.62)); lift = (heel * lerp(0.11, 0.4, g) + (1 - smooth(q / 0.35)) * lerp(0.105, 0.15, g)) * move;        // yugurishda tovon orqaga ko'tariladi
+        const heel = Math.sin(PI * Math.pow(q, 0.62)); lift = (heel * (lerp(0.11, 0.4, g) + this.sprint * 0.07) + (1 - smooth(q / 0.35)) * lerp(0.105, 0.15, g)) * move;        // yugurishda tovon orqaga ko'tariladi
         foot = lerp(lerp(0.6, 0.95, g), -lerp(0.38, 0.12, g), smooth((q - 0.25) / 0.7)) * move;
       }
       const width = lerp(0.045, -0.02, g * move) + this.aim * 0.03 * (1 - move);        // yugurishda oyoq izi o'rtaga yaqinlashadi
@@ -345,11 +383,12 @@ export class Character {
       const tuck = Math.max(this.air, rolling), up = clamp(vy / 7, -1, 1) * 0.5 + 0.5;
       if (sk > 0.01) { _e2.set(sd * 0.2, 0, -sd * 0.06).applyAxisAngle(_up, this.hipYaw).addScaledVector(md, i ? 0.44 : -0.2); _e2.y = 0.1 - hipY; _t.lerp(_e2.applyQuaternion(hq), sk); foot = lerp(foot, i ? -0.3 : 0.35, sk); }
       _t.lerp(_e2.set(sd * 0.15, i ? lerp(-0.6, -0.5, up) : lerp(-0.56, -0.3, up), i ? lerp(-0.02, -0.34, up) : lerp(0.2, 0.34, up)), this.air * (1 - flipping)); _t.lerp(_e2.set(sd * 0.13, -0.3, 0.24), Math.max(rolling, flipping)); _t.lerp(_e2.set(sd * 0.2, -0.64, 0.05 + i * 0.08), this.dead);
-      _pole.set(sd * 0.16, 0, 1); const L = this.legs[i]; L.solve(_s, _t, _pole); L.end.rotation.set(foot * this.dir + tuck * 0.5, sd * lerp(0.16, 0.05, g), 0);
+      if (pose) { const r = kf(act.t, i ? pose.L1 : pose.L0, _k); _e2.set(r[0], r[1], r[2]); if (pose.ground) this.hips.worldToLocal(this.root.localToWorld(_e2)); _t.lerp(_e2, aw); foot = lerp(foot, pose.ground ? (i ? -0.5 : 0.3) : 0.55, aw); }
+      _pole.set(sd * (0.16 + (pose?.ground ? (i ? 0.1 : 0.9) * aw : 0)), 0, 1); const L = this.legs[i]; L.solve(_s, _t, _pole); L.end.rotation.set(foot * this.dir + tuck * 0.5, sd * lerp(0.16, 0.05, g), 0);
     }
 
     // Qurol holati: tushirilgan <-> nishonda
-    const w = smooth(this.aim), sp = this.free * (1 - w), rl = reload >= 0 ? Math.sin(clamp(reload, 0, 1) * PI) : 0;
+    const w = smooth(this.aim), sp = this.free * (1 - w), rl = Math.max(reload >= 0 ? Math.sin(clamp(reload, 0, 1) * PI) : 0, this.swap); this.swap = damp(this.swap, 0, 9, dt);
     const airArm = this.air * (1 - w) + sk * 0.8, pump = -sw * move * 1.15 * (1 - airArm), swayY = -bob * 0.35 + Math.sin(ph * 2 + 0.8) * 0.01 * move;        // qo'l qarama-qarshi oyoq bilan birga
     // Yugurganda qurol o'ng qo'lda, ikkala qo'l tirsakdan bukilib siltanadi
     const rh = _e2.set(-0.3 + Math.max(0, pump) * 0.09, 0.1 + pump * 0.15 + airArm * 0.08, 0.13 + pump * 0.3 - airArm * 0.12);
@@ -361,10 +400,18 @@ export class Character {
     // Qo'llar tutqichlarga IK bilan boradi
     const magOut = reload >= 0 ? smooth(clamp((reload - 0.15) / 0.2, 0, 1)) * (1 - smooth(clamp((reload - 0.6) / 0.2, 0, 1))) : 0;
     this.mag.position.set(0, -magOut * 0.3, -magOut * 0.05); this.mag.visible = !(reload > 0.33 && reload < 0.5);
+    const hp = pose && act.hands, hw0 = hp ? aw * pose.plant[0] * act.hold : 0, hw1 = hp ? aw * pose.plant[1] * act.hold : 0, fw = pose && !pose.ground ? aw * (1 - act.hold * 0.3) : 0;
+    if (fw && !pose.plant[0]) this.gun.position.lerp(_e2.set(...pose.free), fw);
+    if (hw0 > 0) {        // o'ng qo'l qurol bilan birga tayanadi: qurol yotqiziladi
+      this.torso.getWorldQuaternion(_qa).invert().multiply(this.root.quaternion).multiply(_qb.setFromEuler(_e.set(0, 0, PI / 2, 'YXZ'))); this.gun.quaternion.slerp(_qa, hw0);
+      _pp.copy(act.hands[0]); _pp.y += 0.1; this.torso.worldToLocal(_pp).sub(_e2.set(0, -0.05, -0.02).applyQuaternion(this.gun.quaternion)); this.gun.position.lerp(_pp, hw0);
+    }
     const grip = _t.set(0, -0.05, -0.02).applyQuaternion(this.gun.quaternion).add(this.gun.position);
     _s.set(-0.225, 0.35, -0.03); _pole.set(-0.7 + sp * 0.4, -1 + sp * 0.4, -0.35 - sp * 0.8); this.arms[0].solve(_s, grip, _pole); this.arms[0].end.quaternion.copy(this.gun.quaternion);
     const lh = _t.set(0.01, lerp(0.0, -0.12, rl) - magOut * 0.25, lerp(0.25, 0.14, rl)).applyQuaternion(this.gun.quaternion).add(this.gun.position);
     lh.lerp(_e2.set(0.3 - Math.max(0, -pump) * 0.11 + airArm * 0.22, 0.1 - pump * 0.17 + airArm * 0.3, 0.12 - pump * 0.33 - airArm * 0.06), Math.max(sp, sk * (1 - w)));
+    if (fw && !pose.plant[1]) lh.lerp(_e2.set(...pose.free), fw);
+    if (hw1 > 0) { _pp.copy(act.hands[1]); _pp.y += 0.07; lh.lerp(this.torso.worldToLocal(_pp), hw1); }
     _s.set(0.225, 0.35, 0.05); _pole.set(0.8 - sp * 0.5, -1 + sp * 0.4, -sp * 1.1); this.arms[1].solve(_s, lh, _pole);
     _e.set(-0.5 + pump * 0.7, -0.15, 0, 'YXZ'); this.arms[1].end.quaternion.copy(this.gun.quaternion).slerp(_qb.setFromEuler(_e), sp);
 
@@ -382,4 +429,5 @@ export class Character {
     tube(this.tailPts, (k) => lerp(0.056, 0.036, k) * (k > 0.92 ? Math.sqrt(Math.max(0.0004, 1 - ((k - 0.92) / 0.08) ** 2)) : 1), 12, this.tail.geometry);
   }
 }
+const _k = [0, 0, 0], _pp = V();
 const _e2 = V(), _up = V(0, 1, 0), _md = V(), _hq = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();

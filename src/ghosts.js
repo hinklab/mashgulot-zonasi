@@ -18,7 +18,7 @@ export class Ghosts {
   }
   snap(power) {
     const i = this.i; this.i = (i + 1) % N; this.life[i] = LIFE; this.pow[i] = power; this.root.updateMatrixWorld(true);
-    for (const [o, m] of this.parts) { m.setMatrixAt(i, o.matrixWorld); m.instanceMatrix.needsUpdate = true; } this.group.visible = true;
+    for (const [o, m] of this.parts) { m.setMatrixAt(i, o.parent.visible ? o.matrixWorld : ZERO); m.instanceMatrix.needsUpdate = true; } this.group.visible = true;
   }
   update(dt) {
     if (!this.group.visible) return; let any = false;
