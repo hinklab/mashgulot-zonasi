@@ -112,12 +112,14 @@ function weld(g) {
   const idx = []; for (let i = 0; i + 2 < total; i += 3) { const a = map[src ? src.array[i] : i], b = map[src ? src.array[i + 1] : i + 1], c = map[src ? src.array[i + 2] : i + 2]; if (a !== b && b !== c && a !== c) idx.push(a, b, c); }
   out.setIndex(keep.length > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); return out;
 }
+/** Materialning nuqtaga yoziladigan rangi */
+const hue = (m) => { const c = m.color ? m.color.clone() : new THREE.Color(1, 1, 1); if (m.emissive && m.emissiveIntensity) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity * 0.6)); return c; };
 const fill = (n, v) => { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); return new THREE.BufferAttribute(a, v.length); };
 /** Materialni nuqta rangiga aylantiradi */
 export function paint(g, m) {
   const n = g.attributes.position.count, em = { EYE: 1, CORE: 2 }[m.name] || (m.isMeshBasicMaterial ? 3 : 0);
   if (g.attributes.mr) { const a = g.attributes.mr.array, sp = new Float32Array(n * 2); for (let i = 0; i < n; i++) sp[i * 2] = a[i * 3 + 1] * (1.15 - a[i * 3]); g.setAttribute('sp', new THREE.BufferAttribute(sp, 2)); g.deleteAttribute('mr'); return g; }
-  const c = m.color ? m.color.clone() : new THREE.Color(1, 1, 1); if (m.emissive && m.emissiveIntensity) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity * 0.6));
+  const c = hue(m);
   g.setAttribute('sp', fill(n, [em ? 0 : (m.metalness ?? 0) * (1.1 - (m.roughness ?? 1) * 0.7) + (m.roughness < 0.35 ? 0.15 : 0), em])); g.setAttribute('color', fill(n, c.toArray()));
   if (m.userData?.stripe) { const uv = g.attributes.uv, C = g.attributes.color; for (let i = 0; i + 2 < n; i += 3) { const u = (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3; const q = Math.floor(u * 14) % 2 ? [0.012, 0.013, 0.016] : [0.6, 0.31, 0.045]; for (let k = 0; k < 3; k++) C.setXYZ(i + k, ...q); } }
   return g;
@@ -129,13 +131,19 @@ export function solo(group, mat = sharedMat()) { const L = []; group.traverse((o
 export function single(mesh, mat = sharedMat()) { paint(mesh.geometry, mesh.material); mesh.material = mat; return mesh; }
 
 const geos = new Map(), ZERO = new Float32Array(16);
+/** Tayyor shaklning rangi boshqa nusxasi: qolgan hamma ma'lumot videokartada umumiy qoladi. swap: eski material -> yangisi */
+function dye(g, swap) {
+  const id = (r, q, b) => (Math.round(r * 500) * 1024 + Math.round(q * 500)) * 1024 + Math.round(b * 500), to = new Map(), a = new Float32Array(g.attributes.color.array); for (const [m, n] of swap) { const c = hue(m); to.set(id(c.r, c.g, c.b), hue(n)); }
+  for (let i = 0; i < a.length; i += 3) { const c = to.get(id(a[i], a[i + 1], a[i + 2])); if (c) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } }
+  const o = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) o.setAttribute(k, g.attributes[k]); o.setAttribute('color', new THREE.BufferAttribute(a, 3)); o.setIndex(g.index); return o;
+}
 /**
  * root ichidagi hamma to'rni bittaga yig'adi. Har qism o'z guruhi bilan qimirlashda davom etadi.
- * skip - alohida qoladigan to'rlar; key - bir xil modellar geometriyani bo'lishadi; r, cy - ko'rinish chegarasi.
+ * skip - alohida qoladigan to'rlar; key - bir xil modellar geometriyani bo'lishadi; base va swap - shu shaklning rangi boshqa nusxasi; r, cy - ko'rinish chegarasi.
  */
-export function batch(root, { key, skip = [], r = 1.8, cy = 1, ...opt } = {}) {
+export function batch(root, { key, base, swap, skip = [], r = 1.8, cy = 1, ...opt } = {}) {
   const bones = [], L = []; root.traverse((o) => { if (!o.isMesh || skip.includes(o)) return; let i = bones.indexOf(o.parent); if (i < 0) i = bones.push(o.parent) - 1; L.push([o, i]); });
-  let g = key && geos.get(key); if (!g) { g = weld(mergeGeometries(L.map(([o, i]) => flat(o, i)))); if (key) geos.set(key, g); } for (const [o] of L) o.removeFromParent();
+  let g = key && geos.get(key); if (!g && geos.has(base)) geos.set(key, (g = dye(geos.get(base), swap))); if (!g) { g = weld(mergeGeometries(L.map(([o, i]) => flat(o, i)))); if (key) geos.set(key, g); if (base) geos.set(base, g); } for (const [o] of L) o.removeFromParent();
   const mat = actorMat({ bones: bones.length, ...opt }), m = new THREE.Mesh(g, mat), B = mat.userData.u.uB.value; m.receiveShadow = true; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r); root.add(m);
   if (opt.robot) { const o = m.userData.outline = new THREE.Mesh(g, outlineMat(bones.length, mat.userData.u)); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = m.boundingSphere; o.renderOrder = 1; root.add(o); }
   // Ko'rinish chegarasi model bilan birga yuradi (to'rning o'zi doim noldagi koordinatada)

@@ -94,17 +94,19 @@
 <section id="coop" class="screen center" role="dialog" aria-modal="true" aria-labelledby="coT" hidden><div class="box">
   <h2 id="coT">Onlayn o‘yin</h2>
   <form id="coForm" autocomplete="off" novalidate>
-    <div class="opts pair" role="radiogroup" aria-label="O‘yin turi"><label><input type="radio" name="net" value="coop"><span>Sheriklar bilan</span></label><label><input type="radio" name="net" value="duel"><span>1x1 jang</span></label></div>
+    <div class="opts pair" role="radiogroup" aria-label="O‘yin turi"><label><input type="radio" name="net" value="coop"><span>Sheriklar bilan</span></label><label><input type="radio" name="net" value="duel"><span>Raqiblarga qarshi</span></label></div>
+    <div class="opts four" id="coSize" role="radiogroup" aria-label="Jamoa kattaligi" hidden><label><input type="radio" name="size" value="1"><span>1x1</span></label><label><input type="radio" name="size" value="2"><span>2x2</span></label><label><input type="radio" name="size" value="3"><span>3x3</span></label><label><input type="radio" name="size" value="4"><span>4x4</span></label></div>
     <p class="ko" id="coKo"></p>
     <div class="field"><label for="coName">Ismingiz</label><input id="coName" type="text" maxlength="14" enterkeyhint="done"></div>
     <div id="coActs"><button id="coFindB" type="button" class="main" hidden>Raqib topish</button><button id="coNew" type="button" class="main" data-first>Xona ochish</button></div>
     <div class="field"><label for="coCode">Do‘stingiz bergan kod</label><div class="join"><input id="coCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="5 ta raqam" enterkeyhint="go"><button id="coJoin" type="submit">Kirish</button></div></div>
   </form>
-  <div id="coFind" hidden><p>Raqib qidirilmoqda</p><b id="coTime" aria-hidden="true">0:00</b><p id="coWait" role="status"></p></div>
+  <div id="coFind" hidden><p id="coHave">Raqib qidirilmoqda</p><b id="coTime" aria-hidden="true">0:00</b><p id="coWait" role="status"></p></div>
   <div id="coRoom" hidden>
     <div class="code"><span>Xona kodi</span><b id="coNum"></b><button id="coLink"></button></div>
     <ul id="coList" aria-label="Xonadagilar"></ul>
-    <button id="coStart" class="main">Boshlash</button>
+    <div id="coTeams" hidden><section><h3 id="coOur"></h3><ul id="coA" class="team" aria-labelledby="coOur"></ul></section><section><h3 id="coTheir"></h3><ul id="coB" class="team" aria-labelledby="coTheir"></ul></section></div>
+    <div id="coGo"><button id="coStart" class="main">Boshlash</button><button id="coSwap" hidden>Jamoani almashtirish</button></div>
   </div>
   <p id="coMsg" role="status"></p>
   <button id="coBack">Orqaga</button>

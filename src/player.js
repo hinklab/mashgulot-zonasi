@@ -49,12 +49,14 @@ export class Player {
     this.wi = i; this.reloadT = -1; this.fireT = Math.max(this.fireT, 0.28); this.bloom = 0; this.char.setGun(i); this.g.audio.swap();
   }
   forward(out = V()) { const c = Math.cos(this.pitch); return out.set(Math.sin(this.yaw) * c, Math.sin(this.pitch), Math.cos(this.yaw) * c); }
+  /** Tinglovchi joyi: ovoz yo'nalishi shunga nisbatan hisoblanadi */
+  get ear() { return this.g.watch?.pos || this.pos; }
   center(out = V()) { return out.set(this.pos.x, this.pos.y + (this.low ? 0.6 : 0.95), this.pos.z); }
 
   hurt(dmg, from) {
     if (this.dead || this.invuln > 0 || (this.g.duel && this.g.duel.phase !== 'fight')) return false;
     if (this.shieldT > 0) { this.bubble.hit(from, this.center(_c)); this.g.audio.shield(from); this.g.fx.addShake(0.05); return false; }
-    this.hp -= dmg; this.hurtT = 1; this.char.hurt = 1; this.g.audio.hurt(); this.g.fx.addShake(0.12 + dmg * 0.012); this.g.ui.damage(from ? this.dirAngle(from) : null, dmg);
+    this.hp -= dmg; this.hurtT = 1; this.char.hurt = 1; this.g.audio.hurt(from && _b.set(from.x - this.pos.x, 0, from.z - this.pos.z).normalize().multiplyScalar(1.5).add(this.pos).clone()); this.g.fx.addShake(0.12 + dmg * 0.012); this.g.ui.damage(from ? this.dirAngle(from) : null, dmg);
     if (this.hp <= 0) this.#die(from);
     return true;
   }
@@ -315,7 +317,14 @@ export class Player {
     }
   }
 
+  /** Yiqilgandan keyin tirik sherikning yelkasi ortidan kuzatish */
+  #follow(m, dt, camera) {
+    const w = this.g.world, E = this.eyeCam, k = !E || E.m !== m ? 1 : Math.min(1, dt * 9), e = (this.eyeCam = k === 1 ? { m, yaw: m.yaw, pitch: m.pitch } : E); e.yaw += wrapAngle(m.yaw - e.yaw) * k; e.pitch += (m.pitch - e.pitch) * k; this.yaw = e.yaw;
+    const cp = Math.cos(e.pitch), d = _d.set(Math.sin(e.yaw) * cp, Math.sin(e.pitch), Math.cos(e.yaw) * cp), p = _a.set(m.pos.x - Math.cos(e.yaw) * 0.6, m.pos.y + (m.low ? 1.25 : 1.75), m.pos.z + Math.sin(e.yaw) * 0.6), back = _c.copy(d).negate(), h = w.raycast(p, back, 4.4, 0.2);
+    camera.position.copy(p).addScaledVector(back, h ? Math.max(0.25, h.t - 0.02) : 4.4); camera.rotation.set(e.pitch, e.yaw + Math.PI, 0, 'YXZ'); if (Math.abs(camera.fov - 64) > 0.05) { camera.fov = 64; camera.updateProjectionMatrix(); } this.char.root.visible = true;
+  }
   updateCamera(dt, camera) {
+    const m = this.g.watch; if (m) { this.#follow(m, dt, camera); return; } this.eyeCam = null;
     const w = this.g.world; this.zoom = damp(this.zoom, this.aiming ? 1 : 0, 13, dt);
     const calm = this.g.settings.motion ? 1 : 0, z = this.zoom, cv = this.cover, dk = this.dk = this.dead ? smooth(this.deadT / 1.6) : damp(this.dk, 0, 5, dt);
     // O'limda kamera gavda atrofida sekin aylanib, yuqoridan qaraydi. Panada chap burchakdan qaralganda kamera chap yelkaga o'tadi

@@ -7,7 +7,7 @@ import { VAULTS, LEAPS, SLIDE, kf, kh } from './moves.js';
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
 const HIP = 0.8, PI = Math.PI;
 
-function materials(tint) {
+function materials(tint, foe) {
   const rnd = seeded(31);
   const weave = canvasTex(128, (g, s) => {
     g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, s, s);
@@ -38,7 +38,7 @@ function materials(tint) {
     blue: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.02, 0.2, 1.5) }),
   };
   // Sherik: kiyimi o'z rangiga moyil, shunda uzoqdan ham ajraladi
-  if (tint) { const c = new THREE.Color(tint); for (const [k, q] of [['cloth', 0.13], ['tail', 0.13], ['pants', 0.05]]) { M[k].color.lerp(c, q); M[k].emissive.lerp(c, q * 0.5); } M.gem.color.copy(c).multiplyScalar(0.5); M.gem.emissive.copy(c); M.blue.color.copy(c).multiplyScalar(1.3); }
+  if (tint) { const c = new THREE.Color(tint); for (const [k, q] of foe ? [['cloth', 0.34], ['tail', 0.4], ['pants', 0.16]] : [['cloth', 0.13], ['tail', 0.13], ['pants', 0.05]]) { M[k].color.lerp(c, q); M[k].emissive.lerp(c, q * 0.5); } M.gem.color.copy(c).multiplyScalar(0.5); M.gem.emissive.copy(c); M.blue.color.copy(c).multiplyScalar(1.3); }
   return M;
 }
 
@@ -287,24 +287,36 @@ const FALL = {
   side: { rx: -0.35, ry: 0.35, rz: -1.42, y: 0.29, torso: [0.2, -0.25, 0.05], head: [0.12, 0.2, -0.25], legs: [[0.12, -0.6, 0.16], [0.14, -0.45, 0.3]], hands: [[0.3, 0.12, 0.42], [0.3, 0.66, 0.3]] },
 };
 
+/**
+ * Model qismlari bir marta yasaladi, keyingi personajlar shu shakllarni bo'lishadi va faqat rangi (materiali) boshqa bo'ladi: 4x4 jangda 8 ta qahramon bir zumda chiqadi.
+ * Telefonda boshqa o'yinchilar yengilroq shaklda: ular uzoqroqda turadi, uchburchaklar esa uchdan biriga kam.
+ */
+const kits = new Map(), moulds = {};
+function kit(tint, foe) {
+  const lod = tint && detail.k < 1 ? 'far' : 'near', key = `${lod}${tint || ''}${foe ? 1 : 0}`; let K = kits.get(key); if (K) return K; const M = materials(tint, foe); let P = moulds[lod];
+  if (!P) { const k = detail.k; if (lod === 'far') detail.k = 0.34; P = moulds[lod] = { M, hips: buildHips(M), torso: buildTorso(M), head: buildHead(M), legs: [-1, 1].map((s) => buildLeg(M, s)), arms: [-1, 1].map((s) => buildArm(M, s)), guns: [buildGun(M), buildShotgun(M), buildSniper(M)], spear: buildSpear(M) }; detail.k = k; }
+  const to = new Map(Object.keys(M).map((n) => [P.M[n], M[n]])), copy = (o) => { const c = o.clone(); c.traverse((x) => { if (x.material) x.material = to.get(x.material) || x.material; }); return c; };
+  kits.set(key, (K = { P, M, to, key, lod, copy })); return K;
+}
+
 export class Character {
   /** tint - sherik rangi (o'zingizning personajingizda bo'sh) */
-  constructor(tint) {
-    const M = this.M = materials(tint);
+  constructor(tint, foe) {
+    const K = kit(tint, foe), { M, P, copy } = K;
     this.root = new THREE.Group();
     this.tumble = new THREE.Group(); this.tumble.rotation.order = 'ZYX'; this.root.add(this.tumble);     // dumalash markazi
     this.hips = new THREE.Group(); this.tumble.add(this.hips);
-    this.hips.add(buildHips(M));
+    this.hips.add(copy(P.hips));
     this.torso = new THREE.Group(); this.torso.position.y = 0.1; this.hips.add(this.torso);
-    this.torso.add(buildTorso(M));
+    this.torso.add(copy(P.torso));
     const dc = document.createElement('canvas'); dc.width = 160; dc.height = 96; this.disp = dc.getContext('2d'); this.dispTex = new THREE.CanvasTexture(dc); this.dispTex.colorSpace = THREE.SRGBColorSpace;
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.102), new THREE.MeshBasicMaterial({ map: this.dispTex, toneMapped: false })); screen.position.set(0, 0.305, -0.386); screen.rotation.y = PI; this.torso.add(screen);
     this.head = new THREE.Group(); this.head.position.set(0, 0.765, 0.01); this.head.scale.setScalar(0.71); this.torso.add(this.head);
-    this.head.add(buildHead(M));
-    this.legs = [-1, 1].map((s) => new Limb(this.hips, 0.345, 0.345, ...buildLeg(M, s)));
-    this.arms = [-1, 1].map((s) => new Limb(this.torso, 0.31, 0.31, ...buildArm(M, s)));
-    this.guns = [buildGun(M), buildShotgun(M), buildSniper(M)]; this.gun = new THREE.Group(); this.gun.add(...this.guns.map((x) => x.g)); this.torso.add(this.gun); this.swap = 0; this.setGun(0);
-    this.spearProto = buildSpear(M);
+    this.head.add(copy(P.head));
+    this.legs = P.legs.map((L) => new Limb(this.hips, 0.345, 0.345, ...L.map(copy)));
+    this.arms = P.arms.map((L) => new Limb(this.torso, 0.31, 0.31, ...L.map(copy)));
+    this.guns = P.guns.map((q) => { const g = copy(q.g), at = (o) => g.children[q.g.children.indexOf(o)]; return { g, mag: at(q.mag), muzzle: at(q.muzzle) }; }); this.gun = new THREE.Group(); this.gun.add(...this.guns.map((x) => x.g)); this.torso.add(this.gun); this.swap = 0; this.setGun(0);
+    this.spearProto = copy(P.spear);
     this.spears = [-1, 1].map((s) => {
       const m = this.spearProto.clone(); m.scale.setScalar(0.62); m.position.set(s * 0.13, 0.455, -0.308); m.rotation.set(-0.62, 0, -s * 0.5); this.torso.add(m); return m;
     });
@@ -312,8 +324,8 @@ export class Character {
     this.tail = new THREE.Mesh(tube(this.tailPts.map((p, i) => p.set(0, 0, -i * 0.05)), () => 0.05, 12), M.tail);
     this.tail.castShadow = true; this.tail.frustumCulled = false; this.hips.add(this.tail);
     if (detail.k < 1) {        // telefon: butun personaj ikki chizishda (gavda va dum)
-      const rim = { rim: 0x6f9ce8, power: 0.3 }; single(this.tail, actorMat(rim)); this.tail.castShadow = false; this.body = batch(this.root, { skip: [this.tail, screen], r: 2.2, cy: 1, ...rim });
-      this.spearProto = new THREE.Group().add(solo(buildSpear(M)));
+      const rim = { rim: 0x6f9ce8, power: 0.3 }; single(this.tail, actorMat(rim)); this.tail.castShadow = false; this.body = batch(this.root, { key: 'hero' + K.key, base: 'hero' + K.lod, swap: K.to, skip: [this.tail, screen], r: 2.2, cy: 1, ...rim });
+      this.spearProto = new THREE.Group().add((K.spear ||= solo(copy(P.spear))).clone());
     }
     Object.assign(this, { phase: 0, t: 0, run: 0, aim: 0, air: 0, sprint: 0, recoil: 0, hurt: 0, dead: 0, lean: 0, mx: 0, mz: 1, pitch: 0, tailYaw: 0, land: 0, spd: 0, gait: 0, accel: 0, lastSpeed: 0, hipYaw: 0, dir: 1, weak: 0, stepped: false, skid: 0, free: 0, duck: 0, sit: 0, hug: 0, covSide: 1, dying: null, thud: 0, leap: 0, leapT: 1, leapK: 0, inAir: false });
     this.sq = new Spring(1, 19, 0.36); this.tiltF = new Spring(0, 13, 0.42); this.tiltS = new Spring(0, 13, 0.42); this.headLag = new Spring(0, 15, 0.4); this.tailP = new Spring(0, 9, 0.32); this.tailY = new Spring(0, 8, 0.3);

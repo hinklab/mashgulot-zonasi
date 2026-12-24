@@ -1,7 +1,7 @@
-import { clamp, rand } from './util.js';
+import { clamp, lerp, rand } from './util.js';
 /** Barcha ovozlar WebAudio bilan kodda sintez qilinadi. */
 export class Sound {
-  constructor() { this.vol = 0.7; this.ctx = null; this.listener = null; this.beat = 0; this.next = 0; this.intensity = 0; this.src = null; this.mul = 1; }
+  constructor() { this.vol = 0.7; this.ctx = null; this.head = null; this.buses = []; this.beat = 0; this.next = 0; this.intensity = 0; this.src = null; this.mul = 1; }
   init() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -16,20 +16,36 @@ export class Sound {
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   /** Uzoqdagi manba: f ichidagi hamma ovoz pos nuqtadan eshitiladi */
   from(pos, f, k = 1) { this.src = pos; this.mul = k; f(); this.src = null; this.mul = 1; }
-  #gain(pos, v) { v *= this.mul; pos ||= this.src; if (pos && this.listener) v *= clamp(1.15 - pos.distanceTo(this.listener) / 42, 0.06, 1); return v; }
-  noise({ dur = 0.1, f = 2000, f2 = f, q = 0.8, type = 'lowpass', v = 0.3, pos, at = 0, out }) {
+  #gain(pos, v) { v *= this.mul; if (pos && this.head) { const e = this.head.ear; v *= clamp(1.15 - Math.hypot(pos.x - e.x, (pos.y || 0) - e.y, pos.z - e.z) / 42, 0.06, 1); } return v; }
+  /**
+   * Quloqchin uchun yo'nalish: ovoz manba tomondagi quloqqa balandroq va 0,6 ms gacha oldinroq, narigi quloqqa esa bosh to'sgani uchun pastroq va bo'g'iqroq yetadi.
+   * Orqadagi ovoz ikkala quloqda ham xiraroq. head - tinglovchi: ear (joyi) va yaw (kamera yo'nalishi).
+   */
+  #ear(pos) {
+    const c = this.ctx; if (!pos || !this.head) return this.master; const now = c.currentTime, e = this.head.ear, dx = pos.x - e.x, dz = pos.z - e.z, d = Math.hypot(dx, dz), old = this.buses.find((b) => b.pos === pos && b.at === now); if (old) return old.in;
+    const s = Math.sin(this.head.yaw), k = Math.cos(this.head.yaw), near = clamp(d / 1.2, 0, 1) / (d || 1), side = (dz * s - dx * k) * near, back = clamp(-(dx * s + dz * k) * near, 0, 1);        // side: -1 chap, 1 o'ng
+    const inp = c.createGain(), out = c.createChannelMerger(2), a = (1 + side * 0.88) * Math.PI / 4;
+    for (const i of [0, 1]) {
+      const far = clamp(i ? -side : side, 0, 1), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = Math.min(lerp(19000, 2600, Math.sqrt(far)), lerp(19000, 4200, back)); g.gain.value = Math.SQRT2 * (i ? Math.sin(a) : Math.cos(a)) * (1 - back * 0.12); let n = inp.connect(f);
+      if (far > 0.02) { const t = c.createDelay(0.002); t.delayTime.value = 0.00062 * far; n = n.connect(t); } n.connect(g).connect(out, 0, i);
+    }
+    out.connect(this.master); this.buses.push({ pos, at: now, in: inp, out }); return inp;
+  }
+  /** Tugagan ovozlarning yo'lini uzadi */
+  #sweep() { const t = this.ctx.currentTime - 3; while (this.buses.length && this.buses[0].at < t) this.buses.shift().out.disconnect(); }
+  noise({ dur = 0.1, f = 2000, f2 = f, q = 0.8, type = 'lowpass', v = 0.3, pos = this.src, at = 0, out }) {
     const c = this.ctx; if (!c) return; const t = c.currentTime + at;
     const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.buf; fl.type = type; fl.Q.value = q;
     fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
     g.gain.setValueAtTime(Math.max(0.0001, this.#gain(pos, v)), t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(fl).connect(g).connect(out || this.master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+    s.connect(fl).connect(g).connect(out || this.#ear(pos)); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
-  tone({ dur = 0.1, f = 440, f2 = f, type = 'sine', v = 0.2, pos, at = 0, out }) {
+  tone({ dur = 0.1, f = 440, f2 = f, type = 'sine', v = 0.2, pos = this.src, at = 0, out }) {
     const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
     g.gain.setValueAtTime(Math.max(0.0001, this.#gain(pos, v)), t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(out || this.master); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g).connect(out || this.#ear(pos)); o.start(t); o.stop(t + dur + 0.02);
   }
   shot() { const k = rand(0.93, 1.07); this.noise({ dur: 0.13, f: 5200 * k, f2: 500, v: 0.42 }); this.tone({ dur: 0.09, f: 210 * k, f2: 55, type: 'triangle', v: 0.45 }); this.noise({ dur: 0.03, f: 4200, type: 'highpass', v: 0.16 }); }
   shotgun() { const k = rand(0.94, 1.06); this.noise({ dur: 0.34, f: 3600 * k, f2: 180, v: 0.75 }); this.tone({ dur: 0.2, f: 150 * k, f2: 36, type: 'triangle', v: 0.8 }); this.noise({ at: 0.32, dur: 0.05, f: 1700, type: 'bandpass', q: 3, v: 0.3 }); this.noise({ at: 0.45, dur: 0.05, f: 2300, type: 'bandpass', q: 3, v: 0.3 }); }
@@ -63,7 +79,9 @@ export class Sound {
   spear() { this.noise({ dur: 0.3, f: 900, f2: 4200, type: 'bandpass', q: 2, v: 0.5 }); this.tone({ dur: 0.18, f: 300, f2: 90, type: 'sawtooth', v: 0.14 }); }
   laser(pos) { this.tone({ dur: 0.14, f: 900, f2: 210, type: 'sawtooth', v: 0.13, pos }); this.noise({ dur: 0.06, f: 3000, v: 0.12, pos }); }
   charge(pos) { this.tone({ dur: 0.38, f: 260, f2: 980, type: 'sine', v: 0.09, pos }); }
-  hurt() { this.tone({ dur: 0.2, f: 190, f2: 70, type: 'sawtooth', v: 0.26 }); this.noise({ dur: 0.12, f: 900, v: 0.35 }); }
+  /** pos - zarba kelgan tomon */
+  hurt(pos) { this.from(pos, () => this.#hurt()); }
+  #hurt() { this.tone({ dur: 0.2, f: 190, f2: 70, type: 'sawtooth', v: 0.26 }); this.noise({ dur: 0.12, f: 900, v: 0.35 }); }
   step(run) { this.noise({ dur: 0.06, f: 420, f2: 120, v: run ? 0.2 : 0.13 }); }
   jump() { this.noise({ dur: 0.12, f: 500, f2: 1100, type: 'bandpass', v: 0.14 }); }
   land() { this.noise({ dur: 0.11, f: 380, f2: 80, v: 0.38 }); }
@@ -78,7 +96,7 @@ export class Sound {
 
   /** Jang shiddatiga moslashadigan oddiy musiqa */
   update(playing, intensity) {
-    const c = this.ctx; if (!c) return;
+    const c = this.ctx; if (!c) return; this.#sweep();
     this.intensity += (intensity - this.intensity) * 0.02;
     if (!playing) { this.next = 0; return; }
     if (!this.next || this.next < c.currentTime - 0.5) this.next = c.currentTime + 0.05;

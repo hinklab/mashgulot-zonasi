@@ -27,7 +27,7 @@ export class Touch {
     if (k === 'pause') { this.g.pause(); return; }
     if (!k && e.clientX < innerWidth * 0.45 && ![...this.ptr.values()].some((q) => q.k === 'stick')) { p.k = 'stick'; this.#stick(p); }
     this.ptr.set(e.pointerId, p); btn?.classList.add('down');
-    if (k === 'fire') I.fire = I.firePressed = true; else if (k === 'aim') this.aim(!I.aim); else if (k === 'gun') I.cycle = 1; else if (PRESS[k]) I[PRESS[k]] = true;
+    if (this.g.watch) I.firePressed = true; else if (k === 'fire') I.fire = I.firePressed = true; else if (k === 'aim') this.aim(!I.aim); else if (k === 'gun') I.cycle = 1; else if (PRESS[k]) I[PRESS[k]] = true;
   }
   #move(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return; e.preventDefault();

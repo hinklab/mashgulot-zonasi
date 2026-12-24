@@ -164,7 +164,7 @@ export class Enemy {
     else if (this.act === 'slash') { this.heatT = 0.5; this.zT = 1.2; this.sqT = 0.97; bx = 0.3; this.steer(dt, dir, 0, 0, this.yaw); if (!this.hitDone && this.dist < 1.7 && Math.abs(this.dy) < 1.4) { this.hitDone = true; P.hurt(12, this.pos); } if (this.t > 0.3) { this.act = null; this.cd = rand(0.7, 1.2); } }
     else if (this.act === 'crouch') {          // sakrashdan oldin cho'kadi: o'yinchi qochishga ulguradi
       this.heatT = 0.9; this.glowT = 2.8; low = 0.2; bx = 0.35; this.sqT = 0.8; armS = 0.9; this.steer(dt, dir, 0, 12, this.toP);
-      if (this.t > 0.5) { const T = 0.52, l = clamp(this.dist - 0.5, 2, 7.5); this.act = 'leap'; this.t = 0; this.hitDone = false; this.yaw = this.toP; this.vel.set(Math.sin(this.toP) * l / T, 22 * T * 0.5 + this.dy / T, Math.cos(this.toP) * l / T); this.grounded = false; this.sq.v += 4; g.audio.jump(); }
+      if (this.t > 0.5) { const T = 0.52, l = clamp(this.dist - 0.5, 2, 7.5); this.act = 'leap'; this.t = 0; this.hitDone = false; this.yaw = this.toP; this.vel.set(Math.sin(this.toP) * l / T, 22 * T * 0.5 + this.dy / T, Math.cos(this.toP) * l / T); this.grounded = false; this.sq.v += 4; g.audio.from(this.pos, () => g.audio.jump()); }
     }
     else if (this.act === 'leap') { this.heatT = 0.8; this.glowT = 2.4; this.zT = 1.16; bx = 0.55; armS = lerp(-2.3, 0.7, smooth((this.t - 0.26) / 0.18)); if (!this.hitDone && this.dist < 1.45 && Math.abs(this.dy) < 1.5) { this.hitDone = true; P.hurt(15, this.pos); } if (this.t > 0.2 && this.grounded) { this.act = 'land'; this.t = 0; g.fx.burst(this.pos, 5, 2, 'dust', { life: 0.4, size: 0.4 }); } }
     else if (this.act === 'land') { low = 0.22 * (1 - this.t / 0.5); bx = 0.3; armS = 0.6; this.steer(dt, dir, 0, 0, this.yaw); if (this.t > 0.5) { this.act = null; this.cd = rand(0.9, 1.5); } }
@@ -184,7 +184,7 @@ export class Enemy {
         else if (this.dist > 3.6 && this.dist < 6.6 && Math.abs(this.dy) < 0.6 && this.sees && this.grounded && Math.random() < dt * 1.1 && g.world.walkClear(this.pos, P.pos)) { this.act = 'crouch'; this.t = 0; g.audio.charge(this.pos); }
       }
       // Balandda turgan o'yinchiga sakraydi
-      if (!this.act && this.dy > 0.7 && this.dist < 4.5 && this.grounded && this.cd <= 0 && !g.world.walkClear(this.pos, P.pos)) { this.vel.y = Math.min(14.5, Math.sqrt(44 * (this.dy + 0.7))); this.grounded = false; this.push.set(Math.sin(this.toP), 0, Math.cos(this.toP)).multiplyScalar(this.dist * 3.4); this.yaw = this.toP; this.cd = 1.6; this.sq.v += 4; g.audio.jump(); }
+      if (!this.act && this.dy > 0.7 && this.dist < 4.5 && this.grounded && this.cd <= 0 && !g.world.walkClear(this.pos, P.pos)) { this.vel.y = Math.min(14.5, Math.sqrt(44 * (this.dy + 0.7))); this.grounded = false; this.push.set(Math.sin(this.toP), 0, Math.cos(this.toP)).multiplyScalar(this.dist * 3.4); this.yaw = this.toP; this.cd = 1.6; this.sq.v += 4; g.audio.from(this.pos, () => g.audio.jump()); }
     }
     const air = !this.grounded; if (air) this.sqT = 1.08; this.move(dt); if (air && this.grounded) this.sq.v -= 3; m.walk(dt, this.lx, this.lz, { lean, low: this.low = damp(this.low || 0, low, 14, dt), grounded: this.grounded }); this.#step(0.05);
     this.bx = damp(this.bx || 0, bx, 14, dt); m.body.rotation.x += this.bx; m.head.rotation.x = damp(m.head.rotation.x, -this.bx * 0.9 - clamp(this.dy * 0.12, -0.4, 0.4), 10, dt); m.head.rotation.y = damp(m.head.rotation.y, clamp(wrapAngle(this.toP - this.yaw), -1, 1) * 0.8, 10, dt);
