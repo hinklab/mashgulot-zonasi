@@ -6,7 +6,7 @@ const mat = (fs, u, o) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentS
 /** Yorug' joylar porlashi (bloom), rang uyg'unligi va chet qorayishi. on = false bo'lsa sahna to'g'ridan-to'g'ri chiziladi. */
 export class Post {
   constructor(r, low) {
-    this.r = r; this.low = low; this.on = r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float'); this.levels = low ? 4 : 5; this.w = this.h = 0;
+    this.r = r; this.low = low; this.on = r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float'); this.levels = low ? 4 : 5; this.bloom = true; this.w = this.h = 0;
     const o = { type: THREE.HalfFloatType, generateMipmaps: false }; this.main = new THREE.WebGLRenderTarget(2, 2, { ...o, samples: low ? 2 : 4 });
     this.mips = Array.from({ length: this.levels }, () => new THREE.WebGLRenderTarget(2, 2, { ...o, depthBuffer: false }));
     this.first = mat('vec3 s(vec2 o){vec3 c=clamp(texture2D(t,vUv+o*px).rgb,0.,14.);float l=max(c.r,max(c.g,c.b));float k=smoothstep(.72,1.7,l);return c*k/(1.+l*.12);}void main(){gl_FragColor=vec4((s(vec2(-1.,-1.))+s(vec2(1.,-1.))+s(vec2(-1.,1.))+s(vec2(1.,1.)))*.25,1.);}');
@@ -30,7 +30,7 @@ export class Post {
     const r = this.r; if (!this.on) { r.setRenderTarget(null); r.render(scene, camera); return; }
     const auto = r.autoClear, info = r.info.autoReset; r.info.autoReset = false; r.info.reset(); r.setRenderTarget(this.main); r.render(scene, camera);
     const M = this.mips, sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.autoClear = false;
-    this.#pass(this.first, this.main, M[0]); for (let i = 1; i < M.length; i++) this.#pass(this.down, M[i - 1], M[i]); for (let i = M.length - 1; i > 0; i--) this.#pass(this.up, M[i], M[i - 1]);
+    this.final.uniforms.bloom.value = this.bloom ? 0.5 : 0; if (this.bloom) { this.#pass(this.first, this.main, M[0]); for (let i = 1; i < M.length; i++) this.#pass(this.down, M[i - 1], M[i]); for (let i = M.length - 1; i > 0; i--) this.#pass(this.up, M[i], M[i - 1]); }
     this.final.uniforms.b.value = M[0].texture; this.#pass(this.final, this.main, null); r.autoClear = auto; r.shadowMap.autoUpdate = sh; r.info.autoReset = info;
   }
 }

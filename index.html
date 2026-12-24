@@ -17,11 +17,11 @@
   <div id="promptC"><span id="prompt"></span></div>
   <svg id="hit" viewBox="0 0 40 40"><path d="M6 6l8 8M34 6l-8 8M6 34l8-8M34 34l-8-8"/></svg>
   <div id="boss" hidden><span>MEXANIK BOSS</span><div class="bar"><div id="bossB"></div></div></div>
-  <div class="tl"><div id="radar"><canvas id="map" width="180" height="180"></canvas><svg viewBox="0 0 180 180" aria-hidden="true"><path d="M90 81l6 16l-6-4l-6 4z"/></svg></div></div>
+  <div class="tl"><div id="radar"><canvas id="map" width="180" height="180"></canvas><svg viewBox="0 0 180 180" aria-hidden="true"><path d="M90 81l6 16l-6-4l-6 4z"/></svg></div><div id="mates"></div></div>
   <div class="tr"><div class="row"><span id="waveL">To‘lqin</span><b id="wave">–</b></div><div class="row"><span id="leftL">Dushman</span><b id="left">0</b></div><div class="row big"><span>Ochko</span><b id="score">0</b></div><em id="combo"></em><div id="feed"></div></div>
   <div class="bl"><div id="shield" hidden><span>Qalqon</span><b id="shN"></b><div class="bar"><div id="shB"></div></div></div><div class="hp" id="hpBox"><span id="hpW"></span><div class="hpr"><b id="hpN">100</b><div id="floats"></div></div><div class="bar"><div id="hpG"></div><div id="hpB"></div></div></div></div>
   <div class="br"><div class="sp"><div id="sps"></div><span>Q</span></div><div id="ammo"><div id="guns"></div><b id="mag">30</b><span id="res">150</span><div class="bar"><div id="rlB"></div></div></div></div>
-  <div id="toast"></div>
+  <div id="tags"></div><div id="toast"></div><div id="fps" hidden></div>
 </div>
 
 <div id="tc">
@@ -46,7 +46,7 @@
   <div class="panel">
     <h1 id="menuT">Mashğulot <br>Zonasi</h1>
     <p class="lead">Tashlandiq zavodni robotlardan tozalang. 5 ta to‘lqin, oxirida boss.</p>
-    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="train">Shug‘ullanish</button><button id="mset">Sozlamalar</button></div>
+    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="coopB" hidden>Sheriklar bilan</button><button id="train">Shug‘ullanish</button><button id="mset">Sozlamalar</button></div>
     <p id="best"></p>
     <p id="addHome" class="warn tk" hidden>To‘liq ekran uchun: Ulashish → Bosh ekranga qo‘shish.</p>
     <dl id="keys" class="kb">
@@ -81,6 +81,8 @@
   <h2 id="setT">Sozlamalar</h2>
   <div class="field"><label for="sSens">Kamera sezgirligi</label><output id="oSens" for="sSens"></output><input id="sSens" type="range" data-set="sens" min="0.3" max="2.5" step="0.05"></div>
   <div class="field"><label for="sVol">Ovoz balandligi</label><output id="oVol" for="sVol"></output><input id="sVol" type="range" data-set="vol" min="0" max="1" step="0.05"></div>
+  <div class="field" role="radiogroup" aria-labelledby="quL" aria-describedby="quS"><span id="quL">Grafika sifati</span><div class="opts four"><label><input type="radio" name="quality" data-set="quality" value="auto"><span>Avto</span></label><label><input type="radio" name="quality" data-set="quality" value="low"><span>Past</span></label><label><input type="radio" name="quality" data-set="quality" value="mid"><span>O‘rta</span></label><label><input type="radio" name="quality" data-set="quality" value="high"><span>Yuqori</span></label></div><small id="quS" role="status"></small></div>
+  <label class="check"><span>FPS ko‘rsatkichi<small>O‘yin paytida soniyadagi kadrlar soni ko‘rinadi</small></span><input type="checkbox" role="switch" data-set="fps"></label>
   <div class="field tk" role="radiogroup" aria-labelledby="gyL" aria-describedby="gyS"><span id="gyL">Giroskop</span><div class="opts"><label><input type="radio" name="gyro" data-set="gyro" value="off"><span>O‘chiq</span></label><label><input type="radio" name="gyro" data-set="gyro" value="aim"><span>Nishonda</span></label><label><input type="radio" name="gyro" data-set="gyro" value="on"><span>Doim</span></label></div><small id="gyS" role="status"></small></div>
   <div class="field tk" id="gyF"><label for="sGy">Giroskop sezgirligi</label><output id="oGy" for="sGy"></output><input id="sGy" type="range" data-set="gsens" min="0.5" max="4" step="0.1"></div>
   <label class="check tk"><span>Nishonga yordam<small>Otayotganda nishon yaqin robotga tortiladi</small></span><input type="checkbox" role="switch" data-set="assist"></label>
@@ -89,13 +91,30 @@
   <button id="sback" class="main" data-first>Tayyor</button>
 </div></section>
 
+<section id="coop" class="screen center" role="dialog" aria-modal="true" aria-labelledby="coT" hidden><div class="box">
+  <h2 id="coT">Sheriklar bilan</h2>
+  <form id="coForm" autocomplete="off" novalidate>
+    <p class="ko">4 kishigacha birga robotlarga qarshi jang qilasiz.</p>
+    <div class="field"><label for="coName">Ismingiz</label><input id="coName" type="text" maxlength="14" enterkeyhint="done"></div>
+    <button id="coNew" type="button" class="main" data-first>Xona ochish</button>
+    <div class="field"><label for="coCode">Do‘stingiz bergan kod</label><div class="join"><input id="coCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="5 ta raqam" enterkeyhint="go"><button id="coJoin" type="submit">Kirish</button></div></div>
+  </form>
+  <div id="coRoom" hidden>
+    <div class="code"><span>Xona kodi</span><b id="coNum"></b><button id="coLink"></button></div>
+    <ul id="coList" aria-label="Xonadagilar"></ul>
+    <button id="coStart" class="main">Boshlash</button>
+  </div>
+  <p id="coMsg" role="status"></p>
+  <button id="coBack">Orqaga</button>
+</div></section>
+
 <section id="confirm" class="screen center" role="alertdialog" aria-modal="true" aria-labelledby="cT" aria-describedby="cD" hidden><div class="box">
   <h2 id="cT"></h2><p id="cD">Hozirgi jang va to‘plangan ochko saqlanmaydi.</p>
   <button id="cno" class="main" data-first>Bekor qilish</button><button id="cyes" class="danger"></button>
 </div></section>
 
 <section id="paused" class="screen center" role="dialog" aria-modal="true" aria-labelledby="pT" hidden><div class="box duo">
-  <div class="col"><h2 id="pT">Pauza</h2><button id="resume" class="main" data-first>Davom etish</button><button id="pset">Sozlamalar</button><button id="restart">Qaytadan boshlash</button><button id="quit">Bosh menyu</button></div>
+  <div class="col"><h2 id="pT">Pauza</h2><p id="pNet" hidden>O‘yin to‘xtamaydi: robotlar sizga hujum qilishi mumkin.</p><button id="resume" class="main" data-first>Davom etish</button><button id="pset">Sozlamalar</button><button id="restart">Qaytadan boshlash</button><button id="quit">Bosh menyu</button></div>
   <div class="col side"><div id="pstats" class="stats"></div><p id="pups"></p><div id="pkeys"></div></div>
 </div></section>
 
@@ -104,7 +123,7 @@
 <section id="end" class="screen center" role="dialog" aria-modal="true" aria-labelledby="endT" aria-describedby="endS" hidden><div class="box">
   <h2 id="endT"></h2><p id="endS"></p>
   <div class="total"><b id="endN"></b><span>ochko</span><p id="endR"></p></div>
-  <div id="pips" role="img"></div><div id="stats" class="stats three"></div><p id="endTip"></p>
+  <div id="pips" role="img"></div><div id="stats" class="stats three"></div><ul id="endL" hidden aria-label="Jamoa"></ul><p id="endTip"></p>
   <button id="again" class="main" data-first>Yana o‘ynash</button><button id="tomenu">Bosh menyu</button>
 </div></section>
 </main>

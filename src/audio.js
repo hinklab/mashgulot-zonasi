@@ -1,7 +1,7 @@
 import { clamp, rand } from './util.js';
 /** Barcha ovozlar WebAudio bilan kodda sintez qilinadi. */
 export class Sound {
-  constructor() { this.vol = 0.7; this.ctx = null; this.listener = null; this.beat = 0; this.next = 0; this.intensity = 0; }
+  constructor() { this.vol = 0.7; this.ctx = null; this.listener = null; this.beat = 0; this.next = 0; this.intensity = 0; this.src = null; this.mul = 1; }
   init() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -14,7 +14,9 @@ export class Sound {
     const d = this.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
-  #gain(pos, v) { if (pos && this.listener) v *= clamp(1.15 - pos.distanceTo(this.listener) / 42, 0.06, 1); return v; }
+  /** Uzoqdagi manba: f ichidagi hamma ovoz pos nuqtadan eshitiladi */
+  from(pos, f, k = 1) { this.src = pos; this.mul = k; f(); this.src = null; this.mul = 1; }
+  #gain(pos, v) { v *= this.mul; pos ||= this.src; if (pos && this.listener) v *= clamp(1.15 - pos.distanceTo(this.listener) / 42, 0.06, 1); return v; }
   noise({ dur = 0.1, f = 2000, f2 = f, q = 0.8, type = 'lowpass', v = 0.3, pos, at = 0, out }) {
     const c = this.ctx; if (!c) return; const t = c.currentTime + at;
     const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();

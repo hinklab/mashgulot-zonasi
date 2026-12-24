@@ -16,10 +16,11 @@ export class Player {
     this.pos = V(); this.vel = V(); this.cam = V(0, 3, 16); this.aimPoint = V();
     this.bubble = new Bubble(game.scene);
     this.flying = [];     // uchayotgan nayzalar
+    this.pose = { act: null, cov: null, grounded: true, pitch: 0, reload: -1, roll: -1, flip: -1, turn: 0, vy: 0 };
     this.reset();
   }
   reset() {
-    this.pos.set(0, 0, 13); this.vel.set(0, 0, 0);
+    this.pos.set(this.g.net.on ? [0, 1.6, -1.6, 3.2][this.g.net.slot] : 0, 0, 13); this.vel.set(0, 0, 0); this.dk = 0;
     Object.assign(this, {
       yaw: Math.PI, pitch: -0.05, facing: Math.PI, hp: 100, maxHp: 100, dead: false, grounded: true, visY: 0,
       wi: 0, owned: 1, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, charge: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42,
@@ -40,6 +41,7 @@ export class Player {
   get low() { return this.rollT >= 0 || this.slideT >= 0 || this.duck > 0.5; }
   /** Pana ortidan chiqmaguncha otib bo'lmaydi */
   get hidden() { return !!this.cover && !this.cover.out; }
+  get firing() { return this.g.inp.fire && !this.dead; }
   /** Zaxira shu qurolning nechta o'qiga yetadi */
   get spare() { return Math.floor(this.reserve / this.W.cost); }
   select(i) {
@@ -62,7 +64,12 @@ export class Player {
   #die(from) {
     this.hp = 0; this.dead = true; this.reloadT = this.rollT = this.slideT = this.flipT = -1; this.vault = this.cover = null; this.crouch = false; this.deadT = 0;
     const d = from ? _a.set(this.pos.x - from.x, 0, this.pos.z - from.z) : _a.copy(this.vel).setY(0); if (d.lengthSq() < 0.01) d.set(-Math.sin(this.facing), 0, -Math.cos(this.facing)); d.normalize();
-    const c = Math.cos(this.facing), s = Math.sin(this.facing); this.char.die(d.x * c - d.z * s, d.x * s + d.z * c); this.vel.addScaledVector(d, 2.2); this.g.onPlayerDead();
+    const c = Math.cos(this.facing), s = Math.sin(this.facing); const dx = d.x * c - d.z * s, dz = d.x * s + d.z * c; this.char.die(dx, dz); this.vel.addScaledVector(d, 2.2); this.g.onPlayerDead(dx, dz);
+  }
+  /** Sheriklar rejimi: yiqilgan o'yinchi k ulush jon bilan qayta turadi */
+  revive(k) {
+    if (!this.dead) return; this.dead = false; this.hp = Math.round(this.maxHp * k); this.invuln = 2; this.combatT = this.deadT = 0; this.mag = Math.max(this.mag, Math.min(this.magSize, this.W.cost > 1 ? 2 : 10)); this.char.revive(); this.char.setGun(this.wi); this.char.duck = 0.9; this.char.squash(2.4);
+    this.g.audio.shieldOn(); this.g.ui.healed(Math.round(this.hp)); this.g.fx.burst(this.center(V()), 16, 3, 'green', { life: 0.5, size: 0.12, grav: -2 });
   }
   /** Kameraga nisbatan yo'nalish burchagi (0 = old, musbat = o'ng) */
   dirAngle(p) { return -wrapAngle(Math.atan2(p.x - this.pos.x, p.z - this.pos.z) - this.yaw); }
@@ -157,7 +164,7 @@ export class Player {
     const iT = 1 / Math.max(dt, 1e-3), wx = clamp((v.x - this.lvx) * iT, -45, 45), wz = clamp((v.z - this.lvz) * iT, -45, 45); this.lvx = v.x; this.lvz = v.z;
     const root = this.char.root, sf = Math.sin(this.facing), cf = Math.cos(this.facing);
     root.position.set(p.x, this.visY, p.z); root.rotation.y = this.facing;
-    this.char.update(dt, {
+    this.char.update(dt, this.pose = {
       mx: v.x * cf - v.z * sf, mz: v.x * sf + v.z * cf, speed: this.rollT >= 0 ? 0 : Math.min(speed, 10), grounded: this.grounded || !!V1, sprint: sprint && this.slideT < 0, act: this.#actPose(),
       aiming: (this.combatT > 0) && !this.act && !this.dead, pitch: this.combatT > 0 ? this.pitch : 0, reload: this.reloadT, roll: this.rollT, dead: this.dead,
       duck: this.duck, cov: this.cover ? this.#covPose() : null,
@@ -223,7 +230,7 @@ export class Player {
   #assist(dt, inp) {
     if (!inp.fire && !inp.aim) return; let best = null, bs = 1;
     for (const e of this.g.enemies) {
-      if (e.dead || !e.sees) continue; const c = e.center(_a).sub(this.cam), h = Math.hypot(c.x, c.z), d = Math.hypot(h, c.y); if (d < 1.5 || d > 45) continue;
+      if (e.dead || !(e.vis ?? e.sees)) continue; const c = e.center(_a).sub(this.cam), h = Math.hypot(c.x, c.z), d = Math.hypot(h, c.y); if (d < 1.5 || d > 45) continue;
       const y = wrapAngle(Math.atan2(c.x, c.z) - this.yaw), p = Math.atan2(c.y, h) - this.pitch, s = Math.hypot(y, p) / (0.1 + 0.9 / d); if (s < bs) { bs = s; best = { y, p }; }
     }
     if (!best) return; const k = (1 - Math.exp(-(inp.aim ? 6 : 4) * dt)) * (1 - bs * 0.5);
@@ -261,7 +268,7 @@ export class Player {
     // O'tirganda yoki pana ortidan otganda qo'l qimirlamaydi: o'q kamroq sochiladi, turtki ham kamayadi
     const g = this.g, W = this.W, firm = this.steady, spr = ((this.aiming ? W.ads : W.hip) + this.bloom * (this.aiming ? 0.008 : 0.024)) * firm, one = W.pellets === 1;
     this.shotsFired++; this.char.update(0, { aiming: true, pitch: this.pitch }); this.char.root.updateMatrixWorld(true);
-    const m = this.char.muzzle.getWorldPosition(V()), origin = _c.set(this.pos.x, this.visY + this.#gunY(), this.pos.z), hurt = new Map();
+    const m = this.char.muzzle.getWorldPosition(V()), origin = _c.set(this.pos.x, this.visY + this.#gunY(), this.pos.z), hurt = new Map(), ends = [];
     for (let i = 0; i < W.pellets; i++) {
       const dir = this.#aimRay(spr).clone().sub(origin).normalize(), seen = []; let end, hit;
       // Uzoq otar bir necha robotni teshib o'tadi
@@ -271,13 +278,13 @@ export class Player {
         h.dmg += W.dmg * this.dmgK * fall * (hit.crit ? this.critK : 1); h.crit ||= hit.crit; hurt.set(hit.enemy, h); seen.push(hit.enemy);
         g.fx.burst(end, one ? 7 : 3, 6, hit.crit ? 'red' : 'spark', { life: 0.25, size: 0.09, dir: dir.clone().negate(), spread: 0.8 });
       } while (seen.length < (W.pierce || 1));
-      g.fx.tracer(m, end, W.id === 'sniper' ? 'blue' : null, W.id === 'sniper' ? 0.2 : 0.07);
+      g.fx.tracer(m, end, W.id === 'sniper' ? 'blue' : null, W.id === 'sniper' ? 0.2 : 0.07); if (i % 3 === 0) ends.push(end.x, end.y, end.z);
       if (hit && !hit.enemy) {
         g.fx.burst(end, one ? 6 : 2, 5, 'spark', { life: 0.25, size: 0.07, dir: hit.normal, spread: 0.7 }); if (one || i % 3 === 0) { g.fx.burst(end, 2, 1, 'haze', { life: 0.6, size: 0.35, grav: -0.5 }); g.audio.impact(end); }
         if (hit.col?.barrel) g.damageBarrel(hit.col.barrel, W.dmg * this.dmgK); else g.fx.hole(end, hit.normal);
       }
     }
-    g.fx.muzzle(m); g.audio[W.id === 'rifle' ? 'shot' : W.id](); this.char.kick(one && W.id === 'rifle' ? 1 : 2.2);
+    g.net.say('f', this.wi, ...ends); g.fx.muzzle(m); g.audio[W.id === 'rifle' ? 'shot' : W.id](); this.char.kick(one && W.id === 'rifle' ? 1 : 2.2);
     this.bloom = Math.min(1, this.bloom + 0.16); const k = W.kick * (this.aiming ? 0.7 : 1) * (firm < 1 ? 0.7 : 1); this.pitch = Math.min(1.05, this.pitch + k); this.recoilP += k; this.yaw += rand(-0.3, 0.3) * W.kick; g.fx.addShake(W.shake);
     if (!hurt.size) return; this.shotsHit++;
     const first = hurt.keys().next().value; for (const [e, h] of hurt) g.damageEnemy(e, h.dmg, h.crit, h.dir, W.push);
@@ -291,7 +298,7 @@ export class Player {
       this.combatT = 1.1; const target = this.#aimRay(0).clone(); this.spears--;
       const o = V(this.pos.x, this.visY + 1.7, this.pos.z), mesh = this.char.spearProto.clone(); mesh.scale.setScalar(1.7); g.scene.add(mesh);
       const dir = target.sub(o), dist = dir.length(); dir.normalize(); const v = dir.multiplyScalar(36); v.y += Math.min(1.6, dist / 36 * 4);     // og'irlik kuchi kompensatsiyasi
-      this.flying.push({ p: o, v, mesh, l: 3 }); g.audio.spear(); g.fx.addShake(0.08);
+      this.flying.push({ p: o, v, mesh, l: 3 }); g.net.say('q', o.x, o.y, o.z, v.x, v.y, v.z); g.audio.spear(); g.fx.addShake(0.08);
     }
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const s = this.flying[i]; s.l -= dt; s.v.y -= 8 * dt; const len = s.v.length() * dt, d = _d.copy(s.v).normalize(), hit = g.trace(s.p, d, len + 0.2);
@@ -302,7 +309,7 @@ export class Player {
 
   updateCamera(dt, camera) {
     const w = this.g.world; this.zoom = damp(this.zoom, this.aiming ? 1 : 0, 13, dt);
-    const calm = this.g.settings.motion ? 1 : 0, z = this.zoom, cv = this.cover, dk = this.dead ? smooth(this.deadT / 1.6) : 0;
+    const calm = this.g.settings.motion ? 1 : 0, z = this.zoom, cv = this.cover, dk = this.dk = this.dead ? smooth(this.deadT / 1.6) : damp(this.dk, 0, 5, dt);
     // O'limda kamera gavda atrofida sekin aylanib, yuqoridan qaraydi. Panada chap burchakdan qaralganda kamera chap yelkaga o'tadi
     const yaw = this.yaw + dk * 0.75, pit = lerp(this.pitch, -0.5, dk), cp = Math.cos(pit), d = _d.set(Math.sin(yaw) * cp, Math.sin(pit), Math.cos(yaw) * cp);
     this.relCam = damp(this.relCam, this.reloadT >= 0 && this.reloadT < 0.86 ? 1 : 0, 5, dt);        // o'qlashda kamera biroz yaqinlashadi

@@ -1,0 +1,25 @@
+// Server sinovi: `npm run dev` ishlab turganda `npm test`; joylangani uchun `npm test -- wss://...`
+import http from 'node:http'; import https from 'node:https'; import crypto from 'node:crypto';
+const HOST = process.argv[2] || 'ws://localhost:8787', ORIGIN = 'http://localhost:5173', FAR = HOST.startsWith('wss') ? 3 : 1, wait = (ms) => new Promise((r) => setTimeout(r, ms * FAR)); let bad = 0, slow = 0;
+const ok = (n, v) => { console.log((v ? 'OK   ' : 'XATO ') + n); if (!v) bad++; };
+const { WebSocket } = await import('ws').catch(() => ({ WebSocket: globalThis.WebSocket }));
+const join = async (code, pid, name, neu) => { const c = { in: [], room: null, err: null }; c.ws = new WebSocket(`${HOST}/ws/${code}?pid=${pid}&name=${encodeURIComponent(name)}${neu ? '&new=1' : ''}`, { headers: { Origin: ORIGIN }, origin: ORIGIN }); c.ws.onmessage = (e) => { const s = String(e.data); if (s[0] === '{') { const m = JSON.parse(s); if (m.c === 'room') c.room = m; if (m.c === 'err') c.err = m.e; } else c.in.push(s); }; c.ws.onclose = () => (c.closed = true); c.ws.onerror = () => (c.closed = true); c.say = (m) => c.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); const t0 = Date.now(); while (!c.room && !c.err && !c.closed && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 20)); slow = Math.max(slow, Date.now() - t0); await wait(100); return c; };
+const code = String(10000 + Math.floor(Math.random() * 89999));
+const x = await join(code, 'zz', 'Begona'); if (x.err !== 'none') console.log('     javob:', x.err, x.closed, !!x.room); ok('yo\u2018q xonaga kirib bo\u2018lmaydi', x.err === 'none');
+const a = await join(code, 'aa', 'Ali<b>', true); ok('xona ochildi, belgilar tozalandi', a.room?.host === 0 && a.room.list[0].n === 'Alib');
+ok('band kodni qayta ochib bo\u2018lmaydi', (await join(code, 'qq', 'Q', true)).err === 'busy');
+a.say({ c: 'start' }); await wait(200); ok('bir kishi bilan boshlanmaydi', !a.room.started);
+const b = await join(code, 'bb', 'Vali'); ok('ikkinchi o\u2018yinchi kirdi', a.room.list.length === 2 && b.room.you === 1);
+b.say({ c: 'start' }); await wait(200); ok('mehmon boshlay olmaydi', !a.room.started); b.say('[1]'); await wait(200); ok('o\u2018yin boshlanmaguncha xabar uzatilmaydi', !a.in.length);
+a.say({ c: 'start' }); await wait(250); ok('xona egasi boshladi', a.room.started && b.room.started);
+a.say('[1,2]'); b.say('[3]'); await wait(200); ok('xabarlar raqam bilan uzatildi', b.in[0] === '0[1,2]' && a.in[0] === '1[3]' && a.in.length === 1);
+ok('boshlangan o\u2018yinga begona kirmaydi', (await join(code, 'cc', 'C')).err === 'started');
+a.say({ c: 'away', v: 1 }); await wait(250); ok('host oynasini yopsa, boshqasiga o\u2018tadi', b.room.host === 1); a.say({ c: 'away', v: 0 }); await wait(250); ok('qaytganda host o\u2018zgarmaydi', b.room.host === 1 && !b.room.list[0].a);
+b.ws.close(); await wait(350); ok('host uzilsa, yana almashadi', a.room.host === 0 && a.room.list.length === 1);
+const b2 = await join(code, 'bb', 'Vali'); ok('uzilgan o\u2018yinchi o\u2018z joyiga qaytadi', b2.room?.you === 1 && b2.room.started);
+a.say({ c: 'end' }); await wait(250); ok('o\u2018yin tugadi', !b2.room.started); const c = await join(code, 'cc', 'C'), d = await join(code, 'dd', 'D'); ok('to\u2018rt kishi sig\u2018adi', d.room?.list.length === 4); ok('beshinchisi sig\u2018maydi', (await join(code, 'ee', 'E')).err === 'full');
+a.say({ c: 'bye' }); await wait(300); ok('ega chiqsa, keyingisi ega bo\u2018ladi', b2.room.host === 1 && b2.room.list.length === 3); let q = null; b2.ws.onmessage = (e) => { q = String(e.data); }; b2.ws.send('p'); await wait(200); ok('tiriklik javobi', q === 'q');
+b2.in.length = 0; c.in.length = 0; for (let i = 0; i < 200; i++) c.say('[0]'); await wait(300); ok('haddan ko\u2018p xabar cheklanadi', b2.in.length < 130);
+for (const w of [b2, c, d]) w.ws.close(); await wait(300); const back = await join(code, 'cc', 'C'); ok('xona bo\u2018shasa ham 10 daqiqa turadi', !!back.room); back.ws.close();
+const st = await new Promise((r) => { const u = new URL(HOST.replace('ws', 'http')), q2 = (u.protocol === 'https:' ? https : http).request({ host: u.hostname, port: u.port, path: '/ws/' + code + '?pid=x', headers: { Connection: 'Upgrade', Upgrade: 'websocket', Origin: 'https://boshqa.example', 'Sec-WebSocket-Version': 13, 'Sec-WebSocket-Key': crypto.randomBytes(16).toString('base64') } }, (s) => r(s.statusCode)); q2.on('upgrade', () => r(101)); q2.on('error', () => r(0)); q2.end(); });
+ok('boshqa saytdan ulanib bo\u2018lmaydi', st === 403); console.log(`Eng sekin ulanish: ${slow} ms`); console.log(bad ? `${bad} ta xato` : 'Hammasi joyida'); process.exit(bad ? 1 : 0);

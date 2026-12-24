@@ -1,5 +1,6 @@
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
+import { COLORS } from './mate.js';
 const $ = (id) => document.getElementById(id);
 const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#ff2a1a', target: '#ffd0a8' }, DOT = { hp: '#5dffa0', ammo: '#6cb8ff', shield: '#c78bff' };
 
@@ -18,7 +19,7 @@ export class UI {
     const x = this.map, g = this.g, p = g.player, S = 180, k = 3.4; x.clearRect(0, 0, S, S); x.save(); x.fillStyle = '#0b1120'; x.fillRect(0, 0, S, S);
     x.translate(90, 90); x.translate(-p.pos.x * k, -p.pos.z * k); x.drawImage(this.base, -30 * k, -30 * k, 60 * k, 60 * k);
     const dot = (o, c, r) => { x.fillStyle = c; x.beginPath(); x.arc(o.x * k, o.z * k, r, 0, 7); x.fill(); };
-    for (const b of g.world.barrels) if (b.alive) dot(b, '#c0452a', 1.8); for (const q of g.pickups) if (q.on) dot(q, DOT[q.kind], q.kind === 'shield' ? 4 : 3.2); for (const e of g.enemies) if (e.type !== 'target' || e.out) dot(e.pos, COL[e.type], e.type === 'boss' ? 7 : 3.6); x.restore();
+    for (const b of g.world.barrels) if (b.alive) dot(b, '#c0452a', 1.8); for (const q of g.pickups) if (q.on) dot(q, DOT[q.kind], q.kind === 'shield' ? 4 : 3.2); for (const e of g.enemies) if (e.type !== 'target' || e.out) dot(e.pos, COL[e.type], e.type === 'boss' ? 7 : 3.6); for (const m of g.net.mates.values()) if (m.live) { dot(m.pos, '#0b1120', 6); dot(m.pos, m.dead ? '#ff5438' : COLORS[m.slot], 4.4); } x.restore();
   }
   hit(crit, kill) { this.hitT = 0.14; const h = $('hit'); h.setAttribute('class', kill ? 'kill' : crit ? 'crit' : ''); }
   /** Anime tezlik chiziqlari: markazga yo'nalgan, faqat ekran chetida */
@@ -40,8 +41,9 @@ export class UI {
     this.set('arcs', (rl ? 'rl ' : '') + (low ? 'low ' : '') + (k < 0.3 ? 'hurt' : ''), (e, v) => e.setAttribute('class', v));
     this.hpShow = Math.max(0, (this.hpShow || 0) - dt); this.set('arcH', k < 0.5 || this.hpShow > 0 ? 1 : 0, (e, v) => (e.style.opacity = v)); this.set('arcHB', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v)); this.set('arcHG', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v));
     this.set('ring', rl ? Math.round(p.reloadT * 100) : 0, (e, v) => { e.style.strokeDashoffset = 100 - v; }); this.set('crossW', rl, (e, v) => (e.style.opacity = v ? 0 : 1));
-    const txt = p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.spare ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : p.near && !p.crouch && !this.g.touch.on ? 'Ctrl \u2022 panaga berkinish' : '';
-    this.text('prompt', txt); this.set('promptC', end ? 'warn' : '', (e, v) => (e.className = v)); this.text('hpW', k < 0.3 && !p.dead ? 'Jon kam' : '');
+    const net = this.g.net, help = net.on && net.helping(), pc = (v) => Math.round(v * 20) * 5 + '%';
+    const txt = net.on && p.dead && !this.g.ended ? (net.rev > 0 ? `Sherigingiz turg\u2018azmoqda ${pc(net.rev)}` : net.team().length > 1 ? 'Yiqildingiz. Sherigingiz yoningizga kelsa, turasiz' : 'Yiqildingiz') : help ? `${help.name} turg\u2018azilmoqda ${pc(help.rev)}` : p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.spare ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : p.near && !p.crouch && !this.g.touch.on ? 'Ctrl \u2022 panaga berkinish' : '';
+    this.set('tc', net.on && p.dead ? 'down' : '', (e, v) => (e.className = v)); this.text('prompt', txt); this.set('promptC', end ? 'warn' : '', (e, v) => (e.className = v)); this.text('hpW', k < 0.3 && !p.dead ? 'Jon kam' : '');
   }
   /** Qurollar ro'yxati (kompyuter) va almashtirish tugmasi (telefon) */
   #guns(p) {

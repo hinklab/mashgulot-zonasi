@@ -7,7 +7,7 @@ import { VAULTS, SLIDE, kf } from './moves.js';
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
 const HIP = 0.8, PI = Math.PI;
 
-function materials() {
+function materials(tint) {
   const rnd = seeded(31);
   const weave = canvasTex(128, (g, s) => {
     g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, s, s);
@@ -17,7 +17,7 @@ function materials() {
   });
   weave.repeat.set(5, 3);
   const std = (o) => addRim(new THREE.MeshStandardMaterial(o), 0x6f9ce8, 0.3);
-  return {
+  const M = {
     cloth: std({ map: weave, bumpMap: weave, bumpScale: 0.6, color: 0x3b4553, roughness: 0.92, emissive: 0x2a3648, emissiveIntensity: 0.4 }),
     tail: std({ color: 0x323d4c, roughness: 0.75, emissive: 0x2a3648, emissiveIntensity: 0.35 }),
     pants: std({ map: weave, color: 0x35363e, roughness: 0.9, emissive: 0x24262e, emissiveIntensity: 0.35 }),
@@ -37,6 +37,9 @@ function materials() {
     red: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.72, 0.012, 0.006) }),
     blue: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.02, 0.2, 1.5) }),
   };
+  // Sherik: kiyimi o'z rangiga moyil, shunda uzoqdan ham ajraladi
+  if (tint) { const c = new THREE.Color(tint); for (const [k, q] of [['cloth', 0.13], ['tail', 0.13], ['pants', 0.05]]) { M[k].color.lerp(c, q); M[k].emissive.lerp(c, q * 0.5); } M.gem.color.copy(c).multiplyScalar(0.5); M.gem.emissive.copy(c); M.blue.color.copy(c).multiplyScalar(1.3); }
+  return M;
 }
 
 export function buildSpear(M) {
@@ -285,8 +288,9 @@ const FALL = {
 };
 
 export class Character {
-  constructor() {
-    const M = this.M = materials();
+  /** tint - sherik rangi (o'zingizning personajingizda bo'sh) */
+  constructor(tint) {
+    const M = this.M = materials(tint);
     this.root = new THREE.Group();
     this.tumble = new THREE.Group(); this.tumble.rotation.order = 'ZYX'; this.root.add(this.tumble);     // dumalash markazi
     this.hips = new THREE.Group(); this.tumble.add(this.hips);

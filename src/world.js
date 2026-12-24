@@ -337,7 +337,7 @@ export class World {
     if (this.coreLight) this.coreLight.intensity = 88 + Math.sin(t * 2.4) * 16;
     this.core.scale.x = this.core.scale.z = 1 + Math.sin(t * 2.4) * 0.03;
     this.coreRings.forEach((r, i) => { r.position.y = 3.8 + Math.sin(t * 0.9 + i * 2.1) * 1.7; });
-    if (this.low) return; const q = 2048 / 48, fx = Math.round(focus.x * q) / q, fz = Math.round(focus.z * q) / q;
+    if (this.low) return; const q = this.sun.shadow.mapSize.x / 48, fx = Math.round(focus.x * q) / q, fz = Math.round(focus.z * q) / q;
     this.sun.position.set(fx + MOON.x * 48, MOON.y * 48, fz + MOON.z * 48); this.sun.target.position.set(fx, 0, fz);
   }
 
@@ -414,12 +414,13 @@ export class World {
     }
   }
   #newFlow(big) { return { big, dist: new Int16Array(N * N), q: new Int32Array(N * N) }; }
-  updateFlow(pos) { this.#bfs(this.flow, pos); this.#bfs(this.flowBig, pos); }
-  #bfs(f, pos) {
+  /** list - o'yinchilar turgan joylar: har katak eng yaqiniga olib boradi */
+  updateFlow(list) { this.#bfs(this.flow, list); this.#bfs(this.flowBig, list); }
+  #bfs(f, list) {
     const { dist, q, big } = f, H = this.heights; dist.fill(-1);
     let head = 0, tail = 0;
     const seed = (k) => { if (dist[k] < 0) { dist[k] = 0; q[tail++] = k; } };
-    const c0 = this.cell(pos.x, pos.z); seed(c0);
+    const cells = list.map((p) => this.cell(p.x, p.z)); cells.forEach(seed);
     const run = () => {
       while (head < tail) {
         const k = q[head++], i = k % N, j = (k / N) | 0;
@@ -434,7 +435,7 @@ export class World {
     };
     run();
     // O'yinchi yetib bo'lmas joyda (masalan, konteyner ustida): atrofdagi polga boramiz
-    if (tail < 400) {
+    if (tail < 400) for (const c0 of cells) {
       const i0 = c0 % N, j0 = (c0 / N) | 0, R = big ? 6 : 4;
       for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
         const x = i0 + i, z = j0 + j; if (x < 0 || z < 0 || x >= N || z >= N) continue;

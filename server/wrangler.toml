@@ -1,0 +1,17 @@
+# Sheriklar rejimi serveri: har xona bitta Durable Object, o'yin mantig'i yo'q, faqat xabar uzatadi
+name = "mashgulot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+send_metrics = false
+
+[vars]
+# Faqat shu manzillardan ochilgan o'yin ulanadi
+ORIGINS = "https://hinklab.github.io,http://localhost:5173"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
