@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Enemy, TYPES } from './enemies.js';
 import { Mate, pack } from './mate.js';
+import { Duel } from './duel.js';
 import { V, clamp, lerp, wrapAngle } from './util.js';
 
 /** Server manzili: Cloudflare'dagi server (server/ papkasi). Bo'sh bo'lsa, tugma ko'rinmaydi */
@@ -8,8 +9,8 @@ const LIVE = 'wss://mashgulot.ipage-uz.workers.dev';
 export const SERVER = import.meta.env.DEV ? `ws://${location.hostname}:8787` : location.protocol === 'file:' ? '' : LIVE;
 const $ = (id) => document.getElementById(id), r = (x) => Math.round(x * 100) / 100, el = (cls, txt = '') => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; return e; };
 const KINDS = Object.keys(TYPES), ACTS = [null, 'wind', 'slash', 'crouch', 'leap', 'land', 'stun', 'aim', 'fire', 'roar', 'slam', 'volley', 'jump', 'rockets', 'charge'], PICK = ['hp', 'ammo', 'shield'];
-const EVERY = 1 / 15, NOW = new Set(['h', 'b', 'p']);        // bular navbat kutmasdan bajariladi
-const TEXT = { none: 'Bunday xona topilmadi. Kodni tekshiring.', full: 'Xona to\u2018lgan: 4 kishi bor.', started: 'Bu xonada o\u2018yin boshlangan. Tugashini kuting.', busy: 'Xona ochilmadi. Yana bir marta bosing.', net: 'Serverga ulanib bo\u2018lmadi. Internetni tekshiring.', bad: 'Ulanishda xato. Sahifani yangilang.' };
+const EVERY = 1 / 15, NOW = new Set(['h', 'b', 'p', 'H']);        // bular navbat kutmasdan bajariladi
+const TEXT = { none: 'Bunday xona topilmadi. Kodni tekshiring.', full: 'Xona to\u2018lgan.', started: 'Bu xonada o\u2018yin boshlangan. Tugashini kuting.', busy: 'Xona ochilmadi. Yana bir marta bosing.', net: 'Serverga ulanib bo\u2018lmadi. Internetni tekshiring.', bad: 'Ulanishda xato. Sahifani yangilang.' };
 const mem = { get(k) { try { return sessionStorage.getItem('mz:' + k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem('mz:' + k, v); } catch { /* xotira yopiq */ } } };
 
 /**
@@ -18,7 +19,7 @@ const mem = { get(k) { try { return sessionStorage.getItem('mz:' + k); } catch {
  * Xabar: [vaqt, o'yinchi, hodisalar, dunyo?, robotlar?]
  */
 export class Net {
-  constructor(g) { this.g = g; this.on = false; this.over = false; this.room = null; this.slot = 0; this.host = true; this.mates = new Map(); this.out = []; this.sendT = 0; this.left = 0; this.rev = 0; this.W = null; this.ws = null; this.code = ''; this.tries = 0; this.opN = 0; this.pid = mem.get('pid') || crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); mem.set('pid', this.pid); this.pingAt = this.seen = 0; setInterval(() => this.#alive(), 2000); }
+  constructor(g) { this.g = g; this.on = false; this.over = false; this.room = null; this.slot = 0; this.host = true; this.mates = new Map(); this.out = []; this.sendT = 0; this.left = 0; this.rev = 0; this.W = null; this.ws = null; this.code = ''; this.tries = 0; this.opN = 0; this.seek = false; this.endT = 0; this.pid = mem.get('pid') || crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); mem.set('pid', this.pid); this.pingAt = this.seen = 0; setInterval(() => this.#alive(), 2000); }
   get ready() { return !!SERVER; }
   /** Robotlar tanlashi mumkin bo'lgan o'yinchilar */
   team() { const P = this.g.player; if (!this.on) return [P]; const L = [P]; for (const m of this.mates.values()) if (m.live && !m.away) L.push(m); return L; }
@@ -28,22 +29,42 @@ export class Net {
   tell(...e) { if (this.host) this.say(...e); }
 
   // ---------- ulanish ----------
-  async create(name) { let e; for (let i = 0; i < 5; i++) { e = await this.#open(String(10000 + Math.floor(Math.random() * 90000)), name, true); if (e !== 'busy') break; } return TEXT[e] || e; }
+  async create(name, mode) { let e; for (let i = 0; i < 5; i++) { e = await this.#open(String(10000 + Math.floor(Math.random() * 90000)), name, mode || 'coop'); if (e !== 'busy') break; } return TEXT[e] || e; }
   async join(code, name) { const e = await this.#open(code, name); return TEXT[e] || e; }
-  #open(code, name, neu) {
+  /** 1x1: navbatdan raqib topadi va u bilan bitta xonaga kiradi. Bekor qilinsa null qaytadi */
+  async find(name) {
+    this.seek = true; let bad = 0; this.g.scr.lobby();
+    try {
+      for (;;) {
+        const code = await this.#queue(); if (!this.seek) return null; if (!code) { if (++bad > 2) return TEXT.net; await wait(1200); if (!this.seek) return null; continue; }
+        const e = await this.#open(code, name, 'duel'); if (!this.seek) { this.leave(); return null; } if (e) { if (++bad > 2) return TEXT[e] || e; continue; } bad = 0;
+        this.ready(true); for (let i = 0; i < 50 && this.seek && this.room && !this.on && this.room.list.length < 2; i++) await wait(200);
+        if (this.on || this.room?.list.length > 1) return ''; this.leave(); if (!this.seek) return null;        // raqib ulanmadi: yana qidiramiz
+      }
+    } finally { this.seek = false; this.g.scr.lobby(); }
+  }
+  #queue() {
+    return new Promise((res) => {
+      let ws, tick; const done = (c) => { clearInterval(tick); this.stopQ = null; res(c); ws?.close(); }; this.stopQ = () => done(null);
+      try { ws = new WebSocket(`${SERVER}/find?pid=${encodeURIComponent(this.pid)}&v=2`); } catch { done(null); return; }
+      let at = performance.now(); tick = setInterval(() => { if (performance.now() - at > 16000) done(null); else if (ws.readyState === 1) ws.send('p'); }, 5000);
+      ws.onmessage = ({ data: s }) => { at = performance.now(); if (s === 'q') return; const m = JSON.parse(s); if (m.c === 'match') { this.g.audio.wave(); done(m.code); } else if (m.c === 'dup') { this.seek = false; done(null); } }; ws.onclose = () => done(null);
+    });
+  }
+  #open(code, name, mode) {
     this.#drop(); const id = ++this.opN; return new Promise((res) => {
       let ws, ok = false; const done = (e) => { clearTimeout(t); res(e); }, t = setTimeout(() => { done('net'); if (!ok) ws?.close(); }, 9000);
-      try { ws = new WebSocket(`${SERVER}/ws/${code}?pid=${encodeURIComponent(this.pid)}&name=${encodeURIComponent(name)}${neu ? '&new=1' : ''}`); } catch { done('net'); return; }
+      try { ws = new WebSocket(`${SERVER}/ws/${code}?pid=${encodeURIComponent(this.pid)}&name=${encodeURIComponent(name)}${mode ? '&new=1&mode=' + mode : ''}&v=2`); } catch { done('net'); return; }
       ws.onmessage = ({ data: s }) => {
         if (id !== this.opN) { ws.close(); done('net'); return; }
         this.seen = performance.now(); if (s === 'q') return; if (s[0] !== '{') { if (this.ws === ws) this.#take(+s[0], JSON.parse(s.slice(1))); return; }
-        const m = JSON.parse(s); if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; this.tries = 0; history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
+        const m = JSON.parse(s); if (m.c === 'dup') { if (this.ws === ws) this.leave('O\u2018yin boshqa oynada ochildi.'); return; } if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; this.tries = 0; if (/^\d/.test(code)) history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
       };
       ws.onclose = () => { if (!ok) done('net'); else if (this.ws === ws) { this.ws = null; this.#again(); } };
     });
   }
   /** Hali ulanmagan urinishni bekor qiladi */
-  cancel() { this.opN++; }
+  cancel() { this.opN++; this.seek = false; this.stopQ?.(); }
   #drop() { const w = this.ws; this.ws = null; w?.close(); }
   /** Aloqa uzilsa, o'sha joyga qayta kiradi */
   async #again() {
@@ -58,17 +79,24 @@ export class Net {
   }
   #ctl(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
   start() { this.#ctl({ c: 'start' }); }
+  /** 1x1: tayyorman. Ikkalasi tayyor bo'lsa, server jangni boshlaydi */
+  ready(v) { this.#ctl({ c: 'ready', v: v ? 1 : 0 }); }
+  /** Navbatdan kelganlar xonasi: kodi yo'q, do'st chaqirib bo'lmaydi */
+  get quick() { return this.code[0] === 'm'; }
+  get duel() { return this.room?.mode === 'duel'; }
   away(v) { if (this.room) this.#ctl({ c: 'away', v: v ? 1 : 0 }); }
   /** Xonadan chiqish. text - sababi (o'zi chiqqan bo'lsa bo'sh) */
-  leave(text = '') { if (!this.room) return; const on = this.on; this.#ctl({ c: 'bye' }); this.room = null; this.over = false; this.stop(); this.cancel(); this.#drop(); history.replaceState(null, '', location.pathname + location.search); if (text) { if (on) this.g.toMenu(); this.g.scr.coop(text); } }
+  leave(text = '') { if (!this.room) return; const on = this.on; this.#ctl({ c: 'bye' }); this.room = null; this.over = false; this.stop(); this.opN++; this.#drop(); history.replaceState(null, '', location.pathname + location.search); if (text) { if (on) this.g.toMenu(); this.g.scr.coop(text); } }
   stop() { this.on = false; this.host = true; this.slot = 0; this.out.length = 0; for (const m of this.mates.values()) m.dispose(); this.mates.clear(); this.#hud(); }
   /** Natija ekrani chiqdi: sheriklar ham ulgurgach, host xonani qayta ochadi */
-  finish() { this.on = false; this.over = true; this.#hud(); if (this.host) setTimeout(() => this.#ctl({ c: 'end' }), 1500); }
+  finish() { this.on = false; this.over = true; this.#hud(); if (this.host) this.#close(); }
+  #close() { clearTimeout(this.endT); this.endT = setTimeout(() => { if (this.over) this.#ctl({ c: 'end' }); }, 1500); }
 
   #room(m) {
-    const g = this.g, was = this.host; this.room = m; if (!m.started) this.over = false;
+    const g = this.g, was = this.host; this.room = m; if (!m.started) this.over = false; else if (this.over && m.host === m.you) this.#close();        // host natija ekranida chiqib ketgan bo'lsa ham xona ochiladi
+    if (m.bye !== undefined && g.duel && this.on) g.duel.quit = true;
     if (this.on) {
-      this.slot = m.you; this.host = m.host === m.you; this.#sync(); if (!m.started && !g.ended) { g.toLobby(); g.scr.lobby('O\u2018yin to\u2018xtadi. Yana boshlash mumkin.'); return; }
+      this.slot = m.you; this.host = m.host === m.you; this.#sync(); if (!m.started && !g.ended) { const d = g.duel; g.toLobby(); g.scr.lobby(d ? 'Aloqangiz uzoq uzilgani uchun jang tugadi.' : 'O\u2018yin to\u2018xtadi. Yana boshlash mumkin.'); return; }
       if (this.host && !was) this.#lead(); else if (!this.host && was) { g.queue.length = 0; for (const e of g.enemies) { e.net = true; e.N = null; } }
     } else if (m.started && !this.over) { this.slot = m.you; this.host = m.host === m.you; g.startCoop(); return; }
     g.scr.lobby();
@@ -76,8 +104,8 @@ export class Net {
   /** O'yin boshlandi: sheriklar sahnaga chiqadi */
   begin() { this.on = true; this.W = null; this.left = 0; this.rev = 0; this.waitT = 0; this.downT = 0; this.out.length = 0; for (const m of this.mates.values()) m.dispose(); this.mates.clear(); this.#sync(true); }
   #sync(quiet) {
-    const g = this.g, L = this.room.list; for (const { s, n, a } of L) { if (s === this.slot) continue; let m = this.mates.get(s); if (!m) { this.mates.set(s, (m = new Mate(g, s, n))); if (!quiet) g.ui.feed(`${n} qaytdi`); } m.away = a; }
-    for (const [s, m] of this.mates) if (!L.some((x) => x.s === s)) { m.dispose(); this.mates.delete(s); g.ui.toast(m.name + ' chiqdi', this.mates.size ? '' : 'Jangni yolg\u2018iz davom ettirasiz'); } this.#hud();
+    const g = this.g, L = this.room.list; for (const { s, n, a } of L) { if (s === this.slot) continue; this.foeName = n; let m = this.mates.get(s); if (!m) { this.mates.set(s, (m = new Mate(g, s, n, this.duel))); if (!quiet) g.ui.feed(`${n} qaytdi`); } m.away = a; }
+    for (const [s, m] of this.mates) if (!L.some((x) => x.s === s)) { m.dispose(); this.mates.delete(s); if (!g.duel) g.ui.toast(m.name + ' chiqdi', this.mates.size ? '' : 'Jangni yolg\u2018iz davom ettirasiz'); } this.#hud();
   }
   /** Avvalgi host chiqib ketdi: robotlarni endi shu qurilma boshqaradi */
   #lead() {
@@ -87,20 +115,22 @@ export class Net {
 
   // ---------- almashinuv ----------
   #take(slot, a) {
-    if (!this.on) return; const m = this.mates.get(slot); if (!m) return; const f = { T: a[0], ps: a[1], ev: a[2] }; if (a[3]) { const [wave, between, done, end, left, score, combo, bar, tally, q, waveT] = a[3]; f.W = { wave, between, done, end, left, score, combo, bar, tally, q, waveT }; f.M = new Map(a[4].map((s) => [s[0], s])); }
+    if (!this.on) return; const m = this.mates.get(slot); if (!m) return; const f = { T: a[0], ps: a[1], ev: a[2] }; if (a[3]) { const [wave, between, done, end, left, score, combo, bar, tally, q, waveT, duel] = a[3]; f.W = { wave, between, done, end, left, score, combo, bar, tally, q, waveT, duel }; f.M = new Map(a[4].map((s) => [s[0], s])); }
     f.ev = f.ev.filter((e) => !NOW.has(e[0]) || this.#event(m, e)); m.take(f, performance.now());
   }
   #event(m, e) {
     const g = this.g, lead = m.slot === this.room.host, [k, a, b, c, d, x, y, z] = e;
     switch (k) {
       case 'h': { const en = this.host && g.enemies.find((q) => q.id === a); if (en) g.damageEnemy(en, b, !!c, V(d, 0, x), y, m.slot); break; }
+      case 'H': if (g.duel) { if (g.duel.struck(m, a, b)) g.player.char.hurt = 1; if (document.hidden) this.#send(); } break;
+      case 'w': if (g.duel) { g.duel.dealt += a; g.ui.hit(false, false); g.audio.hit(false); } break;
       case 'b': if (this.host) g.damageBarrel(g.world.barrels[a], b, 0.05, m.slot); break;
       case 'p': { const q = g.pickups.find((i) => i.id === a); if (q && q.on) { q.on = false; q.t = 0; q.mesh.visible = false; } break; }
       case 'f': m.shot(a, e.slice(2)); break;
-      case 'q': m.spear(V(a, b, c), V(d, x, y)); break;
-      case 'e': g.explode(V(a, b, c), d, 0, x, y, m.slot, true); break;
+      case 'q': m.loud = g.time + 2.5; m.spear(V(a, b, c), V(d, x, y)); break;
+      case 'e': g.explode(V(a, b, c), d, g.duel ? 110 : 0, x, y, m.slot, true); break;
       case 'z': g.fx.bolt(V(a, b, c), V(d, x, y)); g.audio.zap(V(d, x, y)); break;
-      case 'd': m.fall = [a, b]; g.ui.toast(m.name + ' yiqildi', 'Yoniga borsangiz, turg\u2018azasiz'); break;
+      case 'd': m.fall = [a, b]; if (g.duel) { g.ui.hit(true, true); g.audio.kill(); g.ui.feed(m.name + ' yiqildi'); break; } g.ui.toast(m.name + ' yiqildi', 'Yoniga borsangiz, turg\u2018azasiz'); break;
       case 'u': g.ui.feed(m.name + ' turdi'); break;
       default: if (lead && !this.host) this.#lead2(e);
     }
@@ -121,9 +151,9 @@ export class Net {
     }
   }
   #send() {
-    const g = this.g, m = [Math.round(performance.now()), pack(g.player, this.rev, g.upN), this.out.splice(0, 90)];
+    const g = this.g, m = [Math.round(performance.now()), pack(g.player, this.rev, g.duel ? g.duel.round : g.upN), this.out.splice(0, 90)];
     if (this.host) {
-      const q = KINDS.map((t) => g.queue.filter((x) => x === t).length); m.push([g.wave, g.between ? 1 : 0, g.done, g.ended || 0, g.remaining(), g.score, g.combo, g.world.barrels.reduce((s, b, i) => s | (b.alive ? 1 << i : 0), 0), g.tally, q, r(g.waveT)]);
+      const q = KINDS.map((t) => g.queue.filter((x) => x === t).length); m.push([g.wave, g.between ? 1 : 0, g.done, g.ended || 0, g.remaining(), g.score, g.combo, g.world.barrels.reduce((s, b, i) => s | (b.alive ? 1 << i : 0), 0), g.tally, q, r(g.waveT), g.duel ? g.duel.state() : 0]);
       m.push(g.enemies.map((e) => [e.id, KINDS.indexOf(e.type), r(e.pos.x), r(e.pos.y), r(e.pos.z), r(e.yaw), Math.ceil(e.hp), Math.round(e.maxHp), ACTS.indexOf(e.act), r(e.t), e.P.slot ?? this.slot, (e.sees ? 1 : 0) | (e.grounded ? 2 : 0) | (e.roll > 0.7 ? 4 : 0), e.burst]));
     }
     if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 60000) this.ws.send(JSON.stringify(m));
@@ -134,14 +164,15 @@ export class Net {
     if (!this.on) return; const g = this.g, now = performance.now();
     for (const m of this.mates.values()) {
       const R = m.clock(now, dt), L = m.frames; for (const f of L) { if (f.T > R) break; if (f.done) continue; f.done = true; for (const e of f.ev) this.#event(m, e); if (f.W && !this.host && m.slot === this.room.host) this.#world(f.W); if (!this.on) return; }
-      while (L.length > 1 && L[1].T <= R) L.shift(); m.update(dt); if (!this.host && m.slot === this.room.host && L[0]?.M && L[0].done) this.#enemies(L[0], L[1], R);
+      while (L.length > 1 && L[1].T <= R) L.shift(); m.update(dt); if (g.duel) m.look(dt); if (!this.host && m.slot === this.room.host && L[0]?.M && L[0].done) this.#enemies(L[0], L[1], R);
     }
     this.#rescue(dt); if ((this.sendT -= dt) <= 0) { this.sendT = Math.max(0, this.sendT + EVERY); if (this.mates.size) this.#send(); else this.out.length = 0; }
   }
   #world(W) {
-    const g = this.g; this.W = W; this.left = W.left; g.score = W.score; g.combo = W.combo; g.comboT = 2; g.tally = W.tally; g.waveT = W.waveT; if (W.wave !== g.wave) { g.wave = W.wave; if (!W.between) g.waveToast(W.left); } g.between = !!W.between; if (W.done > g.done) g.cleared(W.done);
-    g.world.barrels.forEach((b, i) => { if (b.alive && !(W.bar & (1 << i)) && !g.ended) g.world.removeBarrel(b); }); if (W.end && !g.ended) { g.ended = W.end; g.endT = 2; }
+    const g = this.g; this.W = W; if (g.duel) { if (W.duel) g.duel.sync(W.duel); this.#barrels(W.bar); return; } this.left = W.left; g.score = W.score; g.combo = W.combo; g.comboT = 2; g.tally = W.tally; g.waveT = W.waveT; if (W.wave !== g.wave) { g.wave = W.wave; if (!W.between) g.waveToast(W.left); } g.between = !!W.between; if (W.done > g.done) g.cleared(W.done);
+    this.#barrels(W.bar); if (W.end && !g.ended) { g.ended = W.end; g.endT = 2; }
   }
+  #barrels(bar) { const g = this.g; g.world.barrels.forEach((b, i) => { if (b.alive && !(bar & (1 << i)) && !g.ended) g.world.removeBarrel(b); }); }
   /** Robotlar: ikki xabar orasidagi holat. Harakat (act) aynan hostdagi paytida almashadi */
   #enemies(A, B, R) {
     const g = this.g; if (g.ended) return; const k = B ? clamp((R - A.T) / (B.T - A.T), 0, 1) : 0; for (let i = g.enemies.length - 1; i >= 0; i--) if (!A.M.has(g.enemies[i].id)) { g.enemies[i].dispose(); g.enemies.splice(i, 1); }
@@ -154,7 +185,7 @@ export class Net {
   }
   /** Yiqilganda: sherik yonida 3 soniya tursa, o'yinchi turadi */
   #rescue(dt) {
-    const g = this.g, P = g.player; if (!P.dead || g.ended) { this.rev = 0; return; } let near = false; for (const m of this.mates.values()) if (m.live && !m.away && !m.dead && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 2.2 && Math.abs(m.pos.y - P.pos.y) < 1.6) near = true;
+    const g = this.g, P = g.player; if (!P.dead || g.ended || g.duel) { this.rev = 0; return; } let near = false; for (const m of this.mates.values()) if (m.live && !m.away && !m.dead && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 2.2 && Math.abs(m.pos.y - P.pos.y) < 1.6) near = true;
     this.rev = clamp(this.rev + (near ? dt / 3 : -dt / 5), 0, 1); if (this.rev >= 1) { this.rev = 0; P.revive(0.4); this.say('u'); }
   }
   /** Host: tirik o'yinchi qolmadimi */
@@ -162,7 +193,7 @@ export class Net {
   /** Host: hamma kuchaytirish tanladimi (30 soniyadan keyin kutilmaydi) */
   chosen(dt) { const n = this.g.done; if (this.g.upN >= n && this.team().every((p) => p === this.g.player || p.upN >= n)) { this.waitT = 0; return true; } if ((this.waitT += dt) < 30) return false; return true; }
   /** Yonida yiqilgan sherik (turg'azish yozuvi uchun) */
-  helping() { const p = this.g.player.pos; if (this.g.player.dead) return null; for (const m of this.mates.values()) if (m.dead && !m.away && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < 2.2) return m; return null; }
+  helping() { const p = this.g.player.pos; if (this.g.player.dead || this.g.duel) return null; for (const m of this.mates.values()) if (m.dead && !m.away && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < 2.2) return m; return null; }
 
   // ---------- ko'rsatkichlar ----------
   /** Radar ostidagi ro'yxat va sheriklar tepasidagi ism */
@@ -175,9 +206,9 @@ export class Net {
     if (!this.on || !this.rows) return; const w = innerWidth, h = innerHeight;
     for (const [m, u] of this.rows) {
       const k = clamp(m.hp / m.maxHp, 0, 1), st = m.away ? 'away' : m.dead ? 'down' : '', key = Math.round(k * 50) + st + Math.round(m.rev * 25); if (key !== u.key) { u.key = key; const v = m.dead ? m.rev : k; u.i.style.transform = u.ti.style.transform = `scaleX(${v})`; u.d.className = 'mate ' + st; u.t.className = 'tag ' + st; u.n.textContent = u.tn.textContent = m.name + (m.away ? ' (kutmoqda)' : m.dead ? ' yiqildi' : ''); }
-      const p = _p.set(m.pos.x, m.pos.y + (m.dead ? 0.9 : m.low ? 1.5 : 2.15), m.pos.z).project(cam), back = p.z > 1, edge = back || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.9; if (!m.live || (edge && !m.dead)) { u.t.style.display = 'none'; continue; }
+      const p = _p.set(m.pos.x, m.pos.y + (m.dead ? 0.9 : m.low ? 1.5 : 2.15), m.pos.z).project(cam), back = p.z > 1, edge = back || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.9; if (!m.live || (edge && !m.dead) || (this.g.duel && !m.sees)) { u.t.style.display = 'none'; continue; }
       let x = p.x, y = p.y; if (edge) { if (back) { x = -x; y = -y; } const s = Math.max(Math.abs(x) / 0.8, Math.abs(y) / 0.62, 1e-3); x /= s; y /= s; } u.t.style.display = ''; u.t.style.transform = `translate(${((x + 1) / 2 * w).toFixed(1)}px, ${((1 - y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
     }
   }
 }
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), wait = (ms) => new Promise((f) => setTimeout(f, ms));

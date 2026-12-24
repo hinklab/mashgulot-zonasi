@@ -12,6 +12,7 @@ import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
 import { Range } from './range.js';
 import { Net } from './net.js';
+import { Duel, DUEL_SPOTS } from './duel.js';
 import { levelOf, applyLevel, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
 import { Gyro, GYRO_MODE } from './gyro.js';
@@ -27,10 +28,10 @@ const _d = V(), _a = V(), _b = V(), _c = V();
 
 class Game {
   constructor() {
-    this.net = new Net(this); this.low = matchMedia('(pointer: coarse)').matches; if (this.low) { detail.k = 0.55; cheapShadows(); } const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.low, powerPreference: 'high-performance' });
+    this.net = new Net(this); this.duel = null; this.low = matchMedia('(pointer: coarse)').matches; if (this.low) { detail.k = 0.55; cheapShadows(); } const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.low, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.low ? 1.32 : 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.getElementById('view').append(r.domElement);
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220); if (!this.low) { this.scene.environment = buildEnv(r); this.scene.environmentIntensity = 0.75; } this.post = new Post(r, this.low); if (this.low) { this.post.on = false; r.shadowMap.autoUpdate = false; }
-    this.settings = { ...DEFAULTS, ...store.get('settings', {}) }; this.best = store.get('best', 0); this.name = store.get('name', ''); this.bestInfo = store.get('bestInfo', null);
+    this.settings = { ...DEFAULTS, ...store.get('settings', {}) }; this.best = store.get('best', 0); this.name = store.get('name', ''); this.lastMode = store.get('mode', 'coop'); this.bestInfo = store.get('bestInfo', null);
     this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); if (this.low) { bakeSky(r, this.world.sky); this.blobs = new Blobs(this.scene); } this.fx = new Effects(this.scene, r, this.low); this.player = new Player(this); this.audio.listener = this.player.pos;
     this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
     this.#pickupModels(); this.state = 'menu'; this.time = 0; this.meter = new FpsMeter(document.getElementById('fps')); this.meter.toggle(this.settings.fps);
@@ -50,19 +51,23 @@ class Game {
   #reset() {
     if (this.range) { this.range.dispose(); this.range = null; this.enemies.length = 0; }
     for (const e of this.enemies) e.dispose(); for (const w of this.wrecks) w.dispose(); this.wrecks.length = 0; for (const p of this.pickups) this.scene.remove(p.mesh); this.enemies.length = this.shots.length = this.strikes.length = this.waves.length = this.queue.length = this.pickups.length = this.fuses.length = this.booms.length = 0;
-    this.qid = 0; this.eid = 1; this.world.resetBarrels(); if (this.mode !== 'range') for (const [x, z, k] of this.world.pickupSpots) this.addPickup(x, z, k); this.player.reset(); this.fx.reset(); Object.assign(this, { score: 0, kills: 0, wave: 0, combo: 0, comboT: 0, playT: 0, waveT: 3, spawnT: 0, between: true, flowT: 0, endT: 0, upT: 0, ended: false, slow: 1, ups: {}, done: 0, upN: 0, tally: [0, 0, 0, 0] });
+    this.qid = 0; this.eid = 1; this.world.resetBarrels(); if (this.mode !== 'range') for (const [x, z, k] of this.mode === 'duel' ? DUEL_SPOTS : this.world.pickupSpots) this.addPickup(x, z, k); this.player.reset(); this.fx.reset(); Object.assign(this, { score: 0, kills: 0, wave: 0, combo: 0, comboT: 0, playT: 0, waveT: 3, spawnT: 0, between: true, flowT: 0, endT: 0, upT: 0, ended: false, slow: 1, ups: {}, done: 0, upN: 0, tally: [0, 0, 0, 0] });
   }
 
   // ---------- holat ----------
   /** mode: 'game' - to'lqinlar, 'range' - shug'ullanish zonasi (faqat nishonlar) */
   start(mode = 'game') {
-    this.net.leave(); document.body.classList.remove('coop'); this.audio.init(); this.mode = mode; this.#reset(); this.#clearInput(); this.state = 'play'; document.body.classList.toggle('range', mode === 'range'); this.scr.show('play');
+    this.net.leave(); this.duel = null; document.body.classList.remove('coop'); this.audio.init(); this.mode = mode; this.#reset(); this.#clearInput(); this.state = 'play'; document.body.classList.toggle('range', mode === 'range'); this.scr.show('play');
     if (mode === 'range') { this.range = new Range(this); this.player.owned = WEAPONS.length; this.ui.toast('SHUG\u2018ULLANISH', 'Nishonlarni sindiring, 30 soniyada qaytadi'); } else this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock();
   }
-  /** Sheriklar rejimi: xona egasi boshlaganda hammada birga ochiladi */
+  /** Onlayn o'yin (sheriklar yoki 1x1) hammada birga ochiladi */
   startCoop() {
-    this.audio.init(); this.mode = 'game'; this.net.begin(); this.#reset(); this.#clearInput(); this.state = 'play'; document.body.classList.remove('range'); document.body.classList.add('coop'); this.scr.back = null; this.scr.show('play'); this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock(); if (document.hidden) this.net.away(true);
+    this.audio.init(); this.duel = this.net.duel ? new Duel(this) : null; this.mode = this.duel ? 'duel' : 'game'; this.net.begin(); this.#reset(); this.duel?.place(this.player); this.#clearInput(); this.state = 'play'; document.body.classList.remove('range'); document.body.classList.add('coop'); this.scr.back = null; this.scr.show('play'); this.duel ? this.ui.toast('TAYYORLANING', `Raqib: ${this.duel.foe?.name || ''}`) : this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock(); if (document.hidden) this.net.away(true);
   }
+  /** 1x1: yangi raund. Xarita va o'yinchi tiklanadi, vaqt va aniqlik davom etadi */
+  newRound() { const P = this.player, { playT } = this, { shotsFired, shotsHit } = P; this.#reset(); Object.assign(P, { shotsFired, shotsHit }); this.playT = playT; this.duel.place(P); }
+  /** Nishonga olish mumkin bo'lganlar */
+  get foes() { const f = this.duel?.foe; return this.duel ? (f?.live && !f.dead ? [f] : []) : this.enemies; }
   /** Robot va to'lqinlarni shu qurilma hisoblaydimi */
   get auth() { return !this.net.on || this.net.host; }
   /** Tarmoqda o'yin to'xtamaydi: menyu ochiq bo'lsa ham qadam davom etadi */
@@ -70,8 +75,8 @@ class Game {
   resume() { this.audio.init(); this.#clearInput(); this.state = 'play'; this.scr.show('play'); this.lock(); }
   pause() { if (this.state !== 'play' || this.ended) return; this.state = 'paused'; if (this.net.on) this.#clearInput(); this.scr.show('paused'); this.unlock(); this.#hint(); }
   /** O'yindan xonaga qaytish: xona yopilmaydi */
-  toLobby() { this.net.stop(); this.mode = 'game'; document.body.classList.remove('coop'); this.#reset(); this.state = 'menu'; this.unlock(); this.scr.back = null; this.scr.show('coop'); this.scr.lobby(); }
-  toMenu() { this.net.leave(); this.net.stop(); this.mode = 'game'; document.body.classList.remove('range', 'coop'); this.#reset(); this.state = 'menu'; this.scr.show('menu'); this.unlock(); }
+  toLobby() { this.net.stop(); this.duel = null; this.mode = 'game'; document.body.classList.remove('coop'); this.#reset(); this.state = 'menu'; this.unlock(); this.scr.back = null; this.scr.show('coop'); this.scr.lobby(); }
+  toMenu() { this.net.leave(); this.net.stop(); this.duel = null; this.mode = 'game'; document.body.classList.remove('range', 'coop'); this.#reset(); this.state = 'menu'; this.scr.show('menu'); this.unlock(); }
   lock() { if (this.touch.on) return; try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => this.#hint()); } catch { /* qulf bo'lmasa ham sichqoncha ishlaydi */ } }
   /** To'liq ekran: brauzer buni faqat bosishdan keyin ruxsat etadi, shuning uchun telefonda har bosishda tekshiriladi */
   async full() {
@@ -84,6 +89,7 @@ class Game {
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
   /** Brauzer sichqonchani ushlashga ruxsat bermasa (masalan Esc'dan keyin darhol), nima qilishni aytadi */
   #hint() { const h = document.getElementById('lockHint'); h.hidden = this.touch.on || this.state !== 'play' || !!document.pointerLockElement; clearTimeout(this.hintT); this.hintT = setTimeout(() => (h.hidden = true), 5000); }
+  setMode(m) { this.lastMode = m; store.set('mode', m); }
   setName(n) { this.name = n; store.set('name', n); }
   resetSettings() { for (const k in DEFAULTS) this.setSetting(k, DEFAULTS[k]); }
   setSetting(k, v) { this.settings[k] = v; store.set('settings', this.settings); if (k === 'vol') this.audio.setVolume(v); if (k === 'gyro') this.gyro.sync(); if (k === 'quality') { this.#level(); this.resize(); } if (k === 'fps') this.meter.toggle(v); }
@@ -129,7 +135,7 @@ class Game {
     this.time += dt; this.net.update(dt); const live = this.live; if (this.state === 'play' && !this.hold) { if (this.gyro.read(dt, this.inp, this.player.W.zoom)) this.#gyroTip(); this.step(dt * this.slow); } else { this.inp.dx = this.inp.dy = 0; if (live && this.net.on) this.step(dt * this.slow); }
     if (this.state === 'menu') this.#menuCam(dt); else if (live) this.player.updateCamera(dt, this.camera);
     if (this.state !== 'paused' || live) this.fx.update(live ? dt * this.slow : dt);
-    this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(live && !this.ended, this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw(); this.net.draw(this.camera);
+    this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(live && !this.ended, this.duel ? 0.6 : this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw(); this.net.draw(this.camera);
   }
   /** Birinchi marta nishonga olganda giroskop borligini bir martagina aytadi */
   #gyroTip() { if (this.tipped || this.ui.toastT > 0 || (this.tipped = store.get('gyroTip', false))) return; this.tipped = true; store.set('gyroTip', true); this.ui.toast('GIROSKOP', 'Telefonni burib mo\u2018ljalni to\u2018g\u2018rilang'); }
@@ -151,11 +157,12 @@ class Game {
     const I = this.inp, K = this.keys, on = (...c) => (c.some((k) => K[k]) ? 1 : 0); I.fwd = on('KeyW', 'ArrowUp'); I.back = on('KeyS', 'ArrowDown'); I.left = on('KeyA', 'ArrowLeft'); I.right = on('KeyD', 'ArrowRight'); I.sprint = on('ShiftLeft', 'ShiftRight'); I.amp = 1;
     const T = this.touch; if (T.on && (T.x || T.y)) { I.fwd = T.y; I.right = T.x; I.back = I.left = 0; I.sprint = T.sprint; I.amp = T.amp; }
     if (this.bot) this.bot(I, dt);
+    if (this.duel?.still) { I.fwd = I.back = I.left = I.right = 0; I.fire = I.firePressed = I.jumpPressed = I.rollPressed = I.spearPressed = I.coverPressed = false; }
     this.playT += dt; this.player.update(dt, I); I.dx = I.dy = 0; I.firePressed = I.jumpPressed = I.rollPressed = I.reloadPressed = I.spearPressed = I.coverPressed = false; I.weapon = -1; I.cycle = 0;
-    if (this.range) { this.range.update(dt); this.player.reserve = 270; this.player.hp = this.player.maxHp; } else if ((this.flowT -= dt) <= 0) { this.flowT = 0.2; if (this.auth) { const L = this.net.team(), A = L.filter((p) => !p.dead); this.world.updateFlow((A.length ? A : L).map((p) => p.pos)); } }
+    if (this.range) { this.range.update(dt); this.player.reserve = 270; this.player.hp = this.player.maxHp; } else if ((this.flowT -= dt) <= 0) { this.flowT = 0.2; if (this.auth && !this.duel) { const L = this.net.team(), A = L.filter((p) => !p.dead); this.world.updateFlow((A.length ? A : L).map((p) => p.pos)); } }
     for (const e of [...this.enemies]) if (!e.dead) e.update(dt); updateWrecks(this, dt); this.#separate(); this.#shots(dt); this.#hazards(dt); this.#pickups(dt);
-    if ((this.comboT -= dt) <= 0) this.combo = 0; this.#waves(dt); this.ui.update(dt); T.update(this.player);
-    if (this.net.on && !this.ended && this.net.host && this.net.lost(dt)) { this.ended = 'lose'; this.endT = 2; }
+    if ((this.comboT -= dt) <= 0) this.combo = 0; if (this.duel) this.duel.update(dt); else this.#waves(dt); this.ui.update(dt); T.update(this.player);
+    if (this.net.on && !this.duel && !this.ended && this.net.host && this.net.lost(dt)) { this.ended = 'lose'; this.endT = 2; }
     if (this.net.on && !this.ended && this.done > this.upN && this.upT <= 0 && this.state !== 'upgrade') this.upT = 1.8;
     if (this.state === 'upgrade' && !this.between) document.querySelector('#cards .card')?.click();        // kechikkanga birinchi kuchaytirish beriladi
     if (this.ended === 'lose') this.slow = damp(this.slow, 1, 1.1, dt);        // zarba sekin, yiqilish odatdagi tezlikda
@@ -163,13 +170,13 @@ class Game {
     else if (this.upT > 0 && (this.upT -= dt) <= 0 && !this.ended) this.offerUpgrade();
   }
   #separate() {
-    if (this.range) return;
+    if (this.range) return; if (this.duel) { const f = this.foes[0]; if (f && Math.abs(f.pos.y - this.player.pos.y) < 1.2 && !this.player.act) this.#push(f.pos, this.player.pos, 0.8, 0); return; }
     const E = this.enemies, M = this.net.host ? [...this.net.mates.values()].filter((m) => m.live && !m.dead) : []; for (let i = 0; i < E.length; i++) { const a = E[i]; if (a.type !== 'drone') for (const m of M) if (Math.abs(a.pos.y - m.pos.y) < 1.2) this.#push(a.pos, m.pos, a.T.r + 0.42, a.type === 'boss' ? 0 : 1, true); if (a.type === 'drone') { for (let j = i + 1; j < E.length; j++) if (E[j].type === 'drone') this.#push(a.pos, E[j].pos, 1.7, 0.5); continue; } for (let j = i + 1; j < E.length; j++) { const b = E[j]; if (b.type !== 'drone') this.#push(a.pos, b.pos, a.T.r + b.T.r + 0.1, a.type === 'boss' ? 0 : b.type === 'boss' ? 1 : 0.5); } if (Math.abs(a.pos.y - this.player.pos.y) < 1.2 && !this.player.act) this.#push(a.pos, this.player.pos, a.T.r + 0.42, a.type === 'boss' ? 0 : 0.8); }
   }
   #push(a, b, r, share, one) { const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= r || d < 1e-4) return; const k = (r - d) / d; a.x -= dx * k * share; a.z -= dz * k * share; if (!one) b.x += dx * k * (1 - share), b.z += dz * k * (1 - share); }
 
   /** Dunyo va dushmanlar bo'ylab nur */
-  trace(o, d, max, skip) { const h = this.world.raycast(o, d, max); let best = h; for (const e of this.enemies) { if (e.dead || skip?.includes(e)) continue; const r = e.ray(o, d, best ? best.t : max); if (r) best = { t: r.t, enemy: e, crit: r.crit }; } return best; }
+  trace(o, d, max, skip) { const h = this.world.raycast(o, d, max); let best = h; for (const e of this.enemies) { if (e.dead || skip?.includes(e)) continue; const r = e.ray(o, d, best ? best.t : max); if (r) best = { t: r.t, enemy: e, crit: r.crit }; } if (this.duel) for (const m of this.foes) { if (skip?.includes(m)) continue; const r = m.ray(o, d, best ? best.t : max); if (r) best = { t: r.t, enemy: m, crit: r.crit }; } return best; }
   enemyShot(p, v, dmg, r, e) { if (this.shots.length >= 120) return; this.shots.push({ p, v, dmg, r, l: 4 }); if (e) this.net.tell('s', e.id, p.x, p.y, p.z, v.x, v.y, v.z, dmg, r); }
   #shots(dt) {
     const P = this.player, c = P.center(_a); for (let i = this.shots.length - 1; i >= 0; i--) {
@@ -201,7 +208,7 @@ class Game {
     this.fx.explosion(p, r, col); this.audio.explode(p, r / 4.5); const P = this.player; this.fx.addShake(clamp(0.75 - p.distanceTo(P.pos) / 26, 0, 0.7));
     const fall = (c) => { const d = p.distanceTo(c); return d > r ? 0 : 1 - 0.65 * (d / r); };
     if (src !== 'enemy' && !far) for (const e of [...this.enemies]) { if (e.dead || (e.type === 'target' && !e.out)) continue; const c = e.center(V()), pad = e.type === 'boss' ? 1.2 : 0.4, k = fall(c.addScaledVector(_d.subVectors(p, c).normalize(), Math.min(pad, p.distanceTo(c)))); if (k > 0) this.damageEnemy(e, dmg * k * (e.type === 'boss' ? 0.75 : 1), false, V().subVectors(e.pos, p).setY(0).normalize(), 9 * k, by); }
-    const k = src === 'boom' || (far && src === 'player') ? 0 : fall(P.center(_a)); if (k > 0) P.hurt(Math.round(src === 'enemy' ? dmg : dmg * k * (src === 'player' ? 0.12 : 0.3)), p);
+    const D = this.duel, foe = far && src === 'player', k = src === 'boom' || (foe && !D) ? 0 : fall(P.center(_a)); if (k > 0) { const n = Math.round(src === 'enemy' ? dmg : dmg * k * (foe ? 1 : src === 'player' ? 0.12 : D ? 0.75 : 0.3)); if (P.hurt(n, p) && foe) this.net.say('w', n); }
     if (!far && (src !== 'enemy' || this.auth)) for (const b of this.world.barrels) if (b.alive && Math.hypot(b.x - p.x, b.z - p.z) < r) this.damageBarrel(b, 99, 0.18, by);
   }
   /** Zanjirli chaqmoq: eng yaqin n ta robotga ketma-ket sakraydi */
@@ -214,7 +221,7 @@ class Game {
   }
   damageBarrel(b, d, delay = 0.05, by = this.net.slot) { if (!b?.alive || b.hp <= 0) return; if (!this.auth) { this.net.say('b', this.world.barrels.indexOf(b), d); return; } b.hp -= d; if (b.hp <= 0) this.fuses.push({ b, t: delay, by }); }
   damageEnemy(e, dmg, crit, dir, push = 1.6, by = this.net.slot) {
-    const mine = by === this.net.slot;
+    const mine = by === this.net.slot; if (this.duel) { if (this.duel.phase !== 'fight') return; this.net.say('H', this.duel.round, dmg); if (e.shieldT > 0) { e.bubble.hit(this.player.pos, e.center(V())); return; } this.duel.dealt += dmg; e.char.hurt = 1; this.ui.hit(crit, false); this.audio.hit(crit); return; }        // jonini raqibning o'zi kamaytiradi
     if (e.dead) return; if (e.type === 'target') { this.#broke(e, dir); return; }
     if (!this.auth) { this.net.say('h', e.id, dmg, crit ? 1 : 0, dir.x, dir.z, push); e.hurt(dir, dmg, crit); this.ui.hit(crit, false); this.audio.hit(crit); return; }        // jonini host kamaytiradi
     e.hp -= dmg; e.hurt(dir, dmg, crit); if (e.type !== 'boss') e.push.addScaledVector(dir, push).setY(0); const kill = e.hp <= 0; if (mine) { this.ui.hit(crit, kill); this.audio.hit(crit); } if (!kill) return;
@@ -272,8 +279,12 @@ class Game {
   }
   onPlayerDead(x, z) { if (this.net.on) { this.net.say('d', x, z); return; } this.ended = 'lose'; this.endT = 2.7; this.slow = 0.4; }
   #finish() {
-    const win = this.ended === 'win', P = this.player; if (this.net.on) { this.#finishCoop(win); return; } if (win) this.score += Math.round(P.hp * 10); const prev = this.best, record = this.score > prev, time = clock(this.playT); if (record) { this.best = this.score; this.bestInfo = { win, wave: this.wave, time }; store.set('best', this.best); store.set('bestInfo', this.bestInfo); }
+    const win = this.ended === 'win', P = this.player; if (this.duel) { this.#finishDuel(); return; } if (this.net.on) { this.#finishCoop(win); return; } if (win) this.score += Math.round(P.hp * 10); const prev = this.best, record = this.score > prev, time = clock(this.playT); if (record) { this.best = this.score; this.bestInfo = { win, wave: this.wave, time }; store.set('best', this.best); store.set('bestInfo', this.bestInfo); }
     this.state = 'end'; this.scr.end(win, { score: this.score, prev, kills: this.kills, wave: this.wave, record, acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, time }); this.scr.show('end'); this.unlock(); win ? this.audio.win() : this.audio.lose();
+  }
+  #finishDuel() {
+    const D = this.duel, P = this.player; this.state = 'end'; this.scr.endDuel(this.ended, { mine: D.mine, theirs: D.theirs, me: D.me, res: D.res, quit: D.quit, foe: this.net.foeName, acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, dealt: Math.round(D.dealt), time: clock(this.playT) });
+    this.scr.show('end'); this.unlock(); this.ended === 'win' ? this.audio.win() : this.audio.lose(); this.net.finish();
   }
   /** Jamoaviy natija: yakka rekordga qo'shilmaydi */
   #finishCoop(win) {

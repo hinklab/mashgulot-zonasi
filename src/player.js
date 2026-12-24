@@ -52,7 +52,7 @@ export class Player {
   center(out = V()) { return out.set(this.pos.x, this.pos.y + (this.low ? 0.6 : 0.95), this.pos.z); }
 
   hurt(dmg, from) {
-    if (this.dead || this.invuln > 0) return false;
+    if (this.dead || this.invuln > 0 || (this.g.duel && this.g.duel.phase !== 'fight')) return false;
     if (this.shieldT > 0) { this.bubble.hit(from, this.center(_c)); this.g.audio.shield(from); this.g.fx.addShake(0.05); return false; }
     this.hp -= dmg; this.hurtT = 1; this.char.hurt = 1; this.g.audio.hurt(); this.g.fx.addShake(0.12 + dmg * 0.012); this.g.ui.damage(from ? this.dirAngle(from) : null, dmg);
     if (this.hp <= 0) this.#die(from);
@@ -229,7 +229,7 @@ export class Player {
   /** Telefonda otish yoki nishonga olish paytida nishon yaqindagi robotga ohista tortiladi */
   #assist(dt, inp) {
     if (!inp.fire && !inp.aim) return; let best = null, bs = 1;
-    for (const e of this.g.enemies) {
+    for (const e of this.g.foes) {
       if (e.dead || !(e.vis ?? e.sees)) continue; const c = e.center(_a).sub(this.cam), h = Math.hypot(c.x, c.z), d = Math.hypot(h, c.y); if (d < 1.5 || d > 45) continue;
       const y = wrapAngle(Math.atan2(c.x, c.z) - this.yaw), p = Math.atan2(c.y, h) - this.pitch, s = Math.hypot(y, p) / (0.1 + 0.9 / d); if (s < bs) { bs = s; best = { y, p }; }
     }

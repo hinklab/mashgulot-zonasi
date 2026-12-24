@@ -6,7 +6,7 @@ export function makeBot(g, skill = 0.035, guns = true) {
   return (I, dt) => {
     const P = g.player; t += dt; if (t > 1.1) { t = 0; sx = Math.random() < .5 ? -1 : 1; }
     a.set(P.pos.x, P.pos.y + 1.4, P.pos.z); let best = null, bd = 1e9;
-    for (const e of g.enemies) { const q = e.center(b), dd = q.distanceTo(a) + (w.los(a, q) ? 0 : 60); if (dd < bd) { bd = dd; best = e; } }
+    for (const e of g.foes) { const q = e.center(b), dd = q.distanceTo(a) + (w.los(a, q) ? 0 : 60); if (dd < bd) { bd = dd; best = e; } }
     I.fwd = I.back = I.left = I.right = 0; I.fire = false; I.aim = false;
     const go = (x, z) => { const f = Math.atan2(x - P.pos.x, z - P.pos.z) - P.yaw; I.fwd = Math.cos(f) > .3 ? 1 : 0; I.back = Math.cos(f) < -.3 ? 1 : 0; I.left = Math.sin(f) > .3 ? 1 : 0; I.right = Math.sin(f) < -.3 ? 1 : 0; };
     const need = P.hp < 60 ? 'hp' : P.reserve < 60 ? 'ammo' : null, pk = need && g.pickups.filter(q => q.on && q.kind === need).sort((m, n) => Math.hypot(m.x - P.pos.x, m.z - P.pos.z) - Math.hypot(n.x - P.pos.x, n.z - P.pos.z))[0];

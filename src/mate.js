@@ -4,8 +4,10 @@ import { WEAPONS } from './weapons.js';
 import { V, clamp, damp, lerp, wrapAngle } from './util.js';
 
 /** Har o'yinchining rangi: ism yorlig'i, radar va kiyimidagi tus */
-export const COLORS = ['#6cb8ff', '#ffb45e', '#7fe3a1', '#d79bff'];
-const r = (x) => Math.round(x * 100) / 100, _a = V(), _b = V();
+export const COLORS = ['#6cb8ff', '#ffb45e', '#7fe3a1', '#d79bff'], FOE = '#ff7a5c';
+const r = (x) => Math.round(x * 100) / 100, _a = V(), _b = V(), _h = V();
+/** Tegish nuqtalari: [oyoqdan boshgacha ulush, radius, boshmi] */
+const HITS = [[1, 0.36, true], [0.66, 0.34, false], [0.4, 0.3, false], [0.15, 0.24, false]];
 const F = { ground: 1, sprint: 2, aim: 4, dead: 8, cover: 16, covLow: 32, covStill: 64, skid: 128, hidden: 256, fire: 512, low: 1024, weak: 2048 };
 
 /** O'yinchi holati tarmoq uchun. Tartib Mate.update bilan bir xil bo'lishi shart */
@@ -19,9 +21,9 @@ export function pack(P, rev, upN) {
 const chars = [];        // qayta o'ynaganda model qaytadan qurilmaydi
 /** Sherik: boshqa qurilmadagi o'yinchi. Holati tarmoqdan keladi, oradagi kadrlar silliq to'ldiriladi */
 export class Mate {
-  constructor(g, slot, name) {
-    this.g = g; this.slot = slot; this.name = name; this.color = COLORS[slot]; this.char = chars[slot] ||= new Character(this.color); this.char.revive(); this.char.setGun(0); g.scene.add(this.char.root); this.char.root.visible = false; this.bubble = new Bubble(g.scene);
-    Object.assign(this, { pos: V(0, 0, 13), vel: V(), yaw: Math.PI, hp: 100, maxHp: 100, dead: false, hidden: false, cover: false, low: false, firing: false, away: false, live: false, wi: 0, shieldT: 0, rev: 0, upN: 0, lvx: 0, lvz: 0, fall: null });
+  constructor(g, slot, name, foe) {
+    const id = foe ? 9 : slot; this.g = g; this.slot = slot; this.name = name; this.color = foe ? FOE : COLORS[slot]; this.char = chars[id] ||= new Character(this.color); this.char.revive(); this.char.setGun(0); g.scene.add(this.char.root); this.char.root.visible = false; this.bubble = new Bubble(g.scene);
+    Object.assign(this, { pos: V(0, 0, 13), vel: V(), yaw: Math.PI, hp: 100, maxHp: 100, dead: false, hidden: false, cover: false, low: false, firing: false, away: false, live: false, wi: 0, shieldT: 0, rev: 0, upN: 0, sees: false, seeT: 0, loud: 0, lvx: 0, lvz: 0, fall: null });
     this.flying = []; this.act = { hands: [V(), V()] }; this.cov = {}; this.clear();
   }
   /** Eski xabarlarni unutadi (aloqa tiklanganda) */
@@ -29,6 +31,16 @@ export class Mate {
   dispose() { this.g.scene.remove(this.char.root, this.bubble.m); for (const s of this.flying) this.g.scene.remove(s.mesh); this.flying.length = 0; }
   center(out = V()) { return out.set(this.pos.x, this.pos.y + (this.low ? 0.6 : 0.95), this.pos.z); }
   hurt() { return false; }        // sherik zararni o'z qurilmasida hisoblaydi
+  /** 1x1: raqibga nur tegdimi. Nuqtalar modelning hozirgi holatidan olinadi, shuning uchun o'tirganda ham, dumalaganda ham mos keladi */
+  ray(o, d, max) {
+    if (!this.live || this.dead) return null; const h = this.char.head.getWorldPosition(_h), p = this.pos; let best = null;
+    for (const [k, r, crit] of HITS) { _a.set(lerp(p.x, h.x, k) - o.x, lerp(p.y, h.y, k) - o.y, lerp(p.z, h.z, k) - o.z); const b = _a.dot(d), q = _a.lengthSq() - b * b; if (q > r * r) continue; const t = b - Math.sqrt(r * r - q); if (t > 0 && t < max && (!best || t < best.t)) best = { t, crit }; }
+    return best;
+  }
+  /** 1x1: ko'rinib turibdimi (ism yorlig'i, radar va nishonga yordam uchun) */
+  look(dt) { if ((this.seeT -= dt) > 0) return; this.seeT = 0.1; const w = this.g.world, c = this.g.camera.position; this.sees = this.live && !this.dead && (w.los(c, this.char.head.getWorldPosition(_h)) || w.los(c, this.center(_b))); }
+  /** Radarda ko'rinadimi: ko'z oldida yoki yaqinda otgan */
+  get spotted() { return this.sees || this.loud > this.g.time; }
 
   /** Yangi xabar keldi. Ikki qurilma soati farqi eng tez kelgan xabar bo'yicha topiladi */
   take(f, now) {
@@ -55,13 +67,13 @@ export class Mate {
   }
   /** Otdi: chaqnash, iz va ovoz. Zararni otgan o'yinchining o'zi hisoblaydi */
   shot(wi, ends) {
-    const g = this.g, W = WEAPONS[wi], m = this.char.muzzle.getWorldPosition(V()); this.char.kick(wi ? 2.2 : 1); g.fx.flash(m, 0.55, 'spark', 0.05); g.audio.from(m, () => g.audio[W.id === 'rifle' ? 'shot' : W.id](), 0.6);
+    const g = this.g, W = WEAPONS[wi], m = (this.loud = g.time + 2.5, this.char.muzzle).getWorldPosition(V()); this.char.kick(wi ? 2.2 : 1); g.fx.flash(m, 0.55, 'spark', 0.05); g.audio.from(m, () => g.audio[W.id === 'rifle' ? 'shot' : W.id](), 0.6);
     for (let i = 0; i + 2 < ends.length; i += 3) { const e = V(ends[i], ends[i + 1], ends[i + 2]); g.fx.tracer(m, e, W.id === 'sniper' ? 'blue' : null, W.id === 'sniper' ? 0.2 : 0.07); g.fx.burst(e, 3, 4, 'spark', { life: 0.25, size: 0.07 }); }
   }
   spear(p, v) { const mesh = this.char.spearProto.clone(); mesh.scale.setScalar(1.7); this.g.scene.add(mesh); this.flying.push({ p, v, mesh, l: 3 }); this.g.audio.from(p, () => this.g.audio.spear(), 0.7); }
   #spears(dt) {
     const g = this.g; for (let i = this.flying.length - 1; i >= 0; i--) {
-      const s = this.flying[i]; s.l -= dt; s.v.y -= 8 * dt; const len = s.v.length() * dt; _a.copy(s.v).normalize(); const hit = g.trace(s.p, _a, len + 0.2); s.p.addScaledVector(_a, len); s.mesh.position.copy(s.p); s.mesh.quaternion.setFromUnitVectors(_b.set(0, 1, 0), _a); g.fx.emit(s.p, _b.set(0, 0, 0), 0.3, 0.3, 'blue'); if (hit || s.l <= 0) { g.scene.remove(s.mesh); this.flying.splice(i, 1); }
+      const s = this.flying[i]; s.l -= dt; s.v.y -= 8 * dt; const len = s.v.length() * dt; _a.copy(s.v).normalize(); const hit = g.trace(s.p, _a, len + 0.2, [this]); s.p.addScaledVector(_a, len); s.mesh.position.copy(s.p); s.mesh.quaternion.setFromUnitVectors(_b.set(0, 1, 0), _a); g.fx.emit(s.p, _b.set(0, 0, 0), 0.3, 0.3, 'blue'); if (hit || s.l <= 0) { g.scene.remove(s.mesh); this.flying.splice(i, 1); }
     }
   }
 }
