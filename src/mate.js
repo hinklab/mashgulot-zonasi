@@ -8,12 +8,12 @@ export const COLORS = ['#6cb8ff', '#ffb45e', '#7fe3a1', '#d79bff'], FOE = '#ff7a
 const r = (x) => Math.round(x * 100) / 100, _a = V(), _b = V(), _h = V();
 /** Tegish nuqtalari: [oyoqdan boshgacha ulush, radius, boshmi] */
 const HITS = [[1, 0.36, true], [0.66, 0.34, false], [0.4, 0.3, false], [0.15, 0.24, false]];
-const F = { ground: 1, sprint: 2, aim: 4, dead: 8, cover: 16, covLow: 32, covStill: 64, skid: 128, hidden: 256, fire: 512, low: 1024, weak: 2048 };
+const F = { ground: 1, sprint: 2, aim: 4, dead: 8, cover: 16, covLow: 32, covStill: 64, skid: 128, hidden: 256, fire: 512, low: 1024, weak: 2048, twist: 4096 };
 
 /** O'yinchi holati tarmoq uchun. Tartib Mate.update bilan bir xil bo'lishi shart */
 export function pack(P, rev, upN) {
   const s = P.pose, c = s.cov, A = s.act, f = (k, v) => (v ? F[k] : 0);
-  const flags = f('ground', s.grounded) | f('sprint', s.sprint) | f('aim', s.aiming) | f('dead', P.dead) | f('cover', c) | f('covLow', c?.low) | f('covStill', c?.still) | f('skid', s.skid) | f('hidden', P.hidden) | f('fire', P.firing) | f('low', P.low) | f('weak', s.weak);
+  const flags = f('ground', s.grounded) | f('sprint', s.sprint) | f('aim', s.aiming) | f('dead', P.dead) | f('cover', c) | f('covLow', c?.low) | f('covStill', c?.still) | f('skid', s.skid) | f('hidden', P.hidden) | f('fire', P.firing) | f('low', P.low) | f('weak', s.weak) | f('twist', s.flipK);
   const o = [r(P.pos.x), r(P.visY), r(P.pos.z), r(P.facing), r(P.yaw), r(s.pitch), r(P.vel.x), r(P.vel.z), r(s.vy), flags, r(s.reload), r(s.roll), r(s.flip), r(P.duck), r(c ? c.hug : 0), r(c ? c.side : 1), r(s.turn), P.wi, Math.ceil(P.hp), P.maxHp, r(P.shieldT), r(rev), upN];
   if (A) o.push([A.slide ? -1 : A.kind, r(A.t), r(A.hold), ...A.hands.flatMap((h) => [r(h.x), r(h.y), r(h.z)])]); return o;
 }
@@ -60,7 +60,7 @@ export class Mate {
     const iT = 1 / Math.max(dt, 1e-3), wx = clamp((v.x - this.lvx) * iT, -45, 45), wz = clamp((v.z - this.lvz) * iT, -45, 45), s = Math.sin(face), c = Math.cos(face); this.lvx = v.x; this.lvz = v.z; root.position.copy(p); root.rotation.y = face;
     let act = null; const q = a[23], n = b?.[23]; if (q) { act = this.act; act.slide = q[0] < 0; act.kind = Math.max(0, q[0]); const same = n && n[0] === q[0] && n[1] >= q[1], m = (i) => (same ? lerp(q[i], n[i], k) : q[i]); act.t = m(1); act.hold = m(2); act.hands[0].set(q[3], q[4], q[5]); act.hands[1].set(m(6), m(7), m(8)); }
     let cov = null; if (f & F.cover) { cov = this.cov; cov.low = !!(f & F.covLow); cov.still = !!(f & F.covStill); cov.hug = mix(14); cov.side = mix(15); }
-    ch.update(dt, { mx: v.x * c - v.z * s, mz: v.x * s + v.z * c, speed: a[11] >= 0 || dead ? 0 : Math.min(10, Math.hypot(v.x, v.z)), grounded: !!(f & F.ground), sprint: !!(f & F.sprint), act, aiming: !!(f & F.aim), pitch: mix(5), reload: prog(10), roll: prog(11), flip: prog(12), dead, duck: mix(13), cov, turn: mix(16), ax: wx * c - wz * s, az: wx * s + wz * c, vy: mix(8), skid: f & F.skid ? 1 : 0, weak: f & F.weak ? 1 : 0 });
+    ch.update(dt, { mx: v.x * c - v.z * s, mz: v.x * s + v.z * c, speed: a[11] >= 0 || dead ? 0 : Math.min(10, Math.hypot(v.x, v.z)), grounded: !!(f & F.ground), sprint: !!(f & F.sprint), act, aiming: !!(f & F.aim), pitch: mix(5), reload: prog(10), roll: prog(11), flip: prog(12), flipK: f & F.twist ? 1 : 0, dead, duck: mix(13), cov, turn: mix(16), ax: wx * c - wz * s, az: wx * s + wz * c, vy: mix(8), skid: f & F.skid ? 1 : 0, weak: f & F.weak ? 1 : 0 });
     if (ch.stepped && !act) g.audio.noise({ dur: 0.06, f: 420, f2: 120, v: 0.16, pos: p }); if (ch.thud) { g.audio.from(p, () => g.audio.fall(ch.thud)); ch.thud = 0; }
     const C = g.camera.position, dy = C.y - p.y; if (Math.hypot(C.x - p.x, C.z - p.z) < 0.95 && dy > -0.4 && dy < (dead ? 1 : 2.5)) root.visible = false;   // kamera sherikning ichiga kirib qolsa, u ko'rinishni to'smaydi
     this.bubble.update(dt, dead ? 0 : this.shieldT, p.x, p.y, p.z, this.low); this.#spears(dt);

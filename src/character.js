@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Builder, detail, seg, Limb, V, rbox, cyl, sph, torus, tube, canvasTex, seeded, damp, lerp, clamp, smooth, Spring } from './util.js';
 import { addRim } from './shade.js';
 import { actorMat, batch, single, solo } from './lite.js';
-import { VAULTS, SLIDE, kf } from './moves.js';
+import { VAULTS, LEAPS, SLIDE, kf, kh } from './moves.js';
 
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
 const HIP = 0.8, PI = Math.PI;
@@ -315,7 +315,7 @@ export class Character {
       const rim = { rim: 0x6f9ce8, power: 0.3 }; single(this.tail, actorMat(rim)); this.tail.castShadow = false; this.body = batch(this.root, { skip: [this.tail, screen], r: 2.2, cy: 1, ...rim });
       this.spearProto = new THREE.Group().add(solo(buildSpear(M)));
     }
-    Object.assign(this, { phase: 0, t: 0, run: 0, aim: 0, air: 0, sprint: 0, recoil: 0, hurt: 0, dead: 0, lean: 0, mx: 0, mz: 1, pitch: 0, tailYaw: 0, land: 0, spd: 0, gait: 0, accel: 0, lastSpeed: 0, hipYaw: 0, dir: 1, weak: 0, stepped: false, skid: 0, free: 0, duck: 0, sit: 0, hug: 0, covSide: 1, dying: null, thud: 0 });
+    Object.assign(this, { phase: 0, t: 0, run: 0, aim: 0, air: 0, sprint: 0, recoil: 0, hurt: 0, dead: 0, lean: 0, mx: 0, mz: 1, pitch: 0, tailYaw: 0, land: 0, spd: 0, gait: 0, accel: 0, lastSpeed: 0, hipYaw: 0, dir: 1, weak: 0, stepped: false, skid: 0, free: 0, duck: 0, sit: 0, hug: 0, covSide: 1, dying: null, thud: 0, leap: 0, leapT: 1, leapK: 0, inAir: false });
     this.sq = new Spring(1, 19, 0.36); this.tiltF = new Spring(0, 13, 0.42); this.tiltS = new Spring(0, 13, 0.42); this.headLag = new Spring(0, 15, 0.4); this.tailP = new Spring(0, 9, 0.32); this.tailY = new Spring(0, 8, 0.3);
     this.update(0.016, {});
   }
@@ -350,14 +350,17 @@ export class Character {
 
   /** s: {mx, mz, speed, grounded, sprint, aiming, pitch, reload(-1|0..1), roll(-1|0..1), dead, turn} */
   update(dt, s) {
-    const { mx = 0, mz = 0, speed = 0, grounded = true, sprint = false, aiming = false, pitch = 0, reload = -1, roll = -1, dead = false, turn = 0, weak = 0, ax = 0, az = 0, vy = 0, skid = 0, flip = -1, act = null, duck = 0, cov = null } = s;
+    const { mx = 0, mz = 0, speed = 0, grounded = true, sprint = false, aiming = false, pitch = 0, reload = -1, roll = -1, dead = false, turn = 0, weak = 0, ax = 0, az = 0, vy = 0, skid = 0, flip = -1, flipK = 0, act = null, duck = 0, cov = null } = s;
     // act: { slide, kind, t, hands: [o'ng, chap] } - to'siqdan oshish yoki sirpanish
-    const pose = act ? (act.slide ? SLIDE : VAULTS[act.kind]) : null, aw = act ? smooth(act.t / (act.slide ? 0.14 : 0.16)) * (1 - smooth((act.t - 0.82) / 0.18)) : 0;
+    // Yugurib sakrash: yerga tekkach poza birdan yo'qolmaydi, qadamga silliq o'tadi. Oldinga chiqqan oyoq bilan tushiladi
+    const fly = flip >= 0 && !act && !dead && roll < 0; if (fly) { this.leapT = flip; this.leapK = flipK; } else this.leapT = Math.min(1, this.leapT + dt * 3); if (this.inAir && !fly && grounded) this.phase = Math.floor(this.phase) + 0.5; this.inAir = fly;
+    this.leap = damp(this.leap, fly && !aiming && reload < 0 ? 1 : 0, fly ? 24 : act || dead || roll >= 0 ? 34 : 13, dt);
+    const pose = act ? (act.slide ? SLIDE : VAULTS[act.kind]) : this.leap > 0.01 ? LEAPS[this.leapK] : null, air = !!pose?.air, at = act ? act.t : this.leapT, K = air ? kh : kf, aw = act ? smooth(act.t / (act.slide ? 0.14 : 0.16)) * (1 - smooth((act.t - 0.82) / 0.18)) : air ? this.leap : 0;
     this.t += dt; const t = this.t;
     this.run = damp(this.run, clamp(speed / 5, 0, 1.35), 12, dt);
     if (speed > 0.3) { this.mx = damp(this.mx, mx / speed, 14, dt); this.mz = damp(this.mz, mz / speed, 14, dt); }
     this.aim = damp(this.aim, aiming ? 1 : 0, aiming ? 26 : 8, dt); this.sprint = damp(this.sprint, sprint ? 1 : 0, 10, dt);
-    if (!grounded || (act && !act.slide && act.t > 0.6)) this.land = 1; else this.land = damp(this.land, 0, 9, dt);
+    if (!grounded || (act && !act.slide && act.t > 0.6)) this.land = fly ? 1.35 : 1; else this.land = damp(this.land, 0, 9, dt);
     this.air = damp(this.air, grounded ? 0 : 1, 14, dt); this.recoil = damp(this.recoil, 0, 18, dt); this.hurt = damp(this.hurt, 0, 8, dt);
     this.weak = damp(this.weak, weak, 4, dt); const D = this.dying && this.#fall(dt); this.pitch = damp(this.pitch, dead ? 0 : pitch, 25, dt);
     // O'tirish (duck), past pana ortida o'tirib olish (sit), devorga suyanish (hug)
@@ -372,7 +375,7 @@ export class Character {
     this.skid = damp(this.skid, skid, skid ? 20 : 9, dt); this.free = damp(this.free, Math.max(sprint ? 1 : 0, grounded || aiming ? 0 : 1), 10, dt);
     const sk = this.skid, tf = this.tiltF.step(clamp(az * 0.0075, -0.3, 0.26) * (grounded ? 1 : 0.3), dt), ts = this.tiltS.step(clamp(ax * 0.006, -0.22, 0.22) - clamp(turn, -1, 1) * 0.16 * this.run, dt);
     const TAU = PI * 2, u0 = this.phase - Math.floor(this.phase), v2 = (u0 * 2) % 1, sw = Math.cos(u0 * TAU), run = this.run * (1 - this.air), ph = this.phase * TAU;
-    const rolling = roll >= 0 ? Math.sin(clamp(roll, 0, 1) * PI) : 0, flipping = flip >= 0 ? Math.sin(clamp(flip, 0, 1) * PI) : 0, crouch = Math.max(rolling, grounded ? this.land * 0.62 : 0, sk * 0.55);
+    const rolling = roll >= 0 ? Math.sin(clamp(roll, 0, 1) * PI) : 0, crouch = Math.max(rolling, grounded ? this.land * 0.62 : 0, sk * 0.55);
     // Siqilish va cho'zilish: hajm saqlanadi
     const sy = clamp(this.sq.step(1 + (grounded ? 0 : clamp(Math.abs(vy) * 0.011, 0, 0.1)), dt), 0.74, 1.24), sxz = 1 / Math.sqrt(sy); this.root.scale.set(sxz, sy, sxz);
 
@@ -384,33 +387,33 @@ export class Character {
     const hipY = HIP - lerp(0.03, 0.085, g) * move + bob - crouch * 0.24 - dk * 0.33 - st * 0.15 - hg * 0.03 - (D ? D.knee * 0.42 : 0) - this.aim * 0.03 + Math.sin(t * 2.2) * 0.009 * (1 - move);
     const back = st * 0.05 + hg * (1 - dk) * 0.07;        // suyanganda tos devorga yaqinroq
     this.hips.position.set(-side * lerp(0.045, 0.016, g) * move, hipY - 0.8, -back);
-    this.tumble.rotation.set(roll >= 0 ? smooth(roll) * TAU : flip >= 0 ? smooth(flip) * TAU : 0, 0, 0);
-    this.tumble.position.set(0, 0.8 - rolling * 0.2 + flipping * 0.25, 0);
+    this.tumble.rotation.set(roll >= 0 ? smooth(roll) * TAU : 0, 0, 0);
+    this.tumble.position.set(0, 0.8 - rolling * 0.2, 0);
     if (D) {
       const f = D.lie, T = this.tumble, K = FALL[D.kind]; T.rotation.set(K.rx * f + D.jolt * D.z * 0.16, K.ry * D.s * smooth(f), K.rz * D.s * f - D.jolt * D.x * 0.16); T.position.set(D.x * 0.42 * f, lerp(0.8, K.y, f), D.z * 0.42 * f + (D.kind === 'front' ? 0.25 : 0) * smooth(D.t / 0.5)); this.hips.position.y *= 1 - f;
     }
     if (pose) {
-      const r = kf(act.t, pose.rot, _k), T = this.tumble; T.rotation.set(r[0] * aw, r[1] * aw, r[2] * aw); T.position.y = pose.ground ? lerp(0.8, kf(act.t, pose.hip, _k)[0], aw) : 0.8;
+      const r = K(at, pose.rot, _k), T = this.tumble; T.rotation.set(r[0] * aw, (r[1] > PI ? r[1] - TAU : r[1]) * aw, r[2] * aw); T.position.y = pose.ground ? lerp(0.8, kf(act.t, pose.hip, _k)[0], aw) : 0.8;
       this.hips.position.multiplyScalar(1 - aw);
     }
     const twist = (1 - aw) * sw * lerp(0.17, 0.3, g) * move * this.dir * (1 - sk);
     const ch = Math.cos(this.hipYaw), sh = Math.sin(this.hipYaw), tx = tf * ch + ts * sh, tz = -(ts * ch - tf * sh);
     this.hips.rotation.set(tx * 0.45 - sk * 0.16 * this.dir, this.hipYaw + twist, -side * lerp(0.085, 0.05, g) * move + tz * 0.45);
     const lean = (lerp(0.05, 0.14, g) + this.sprint * 0.4) * move * this.dir * (1 - sk) + tx - sk * 0.3 * this.dir, hunch = this.weak * 0.13;
-    this.torso.rotation.set(lean * (1 - this.aim * 0.55) + hunch - Math.cos((v2 - 0.35) * TAU) * lerp(0.015, 0.045, g) * move + Math.max(rolling, flipping) * 0.8 - this.hurt * 0.3 - this.pitch * 0.25,
+    this.torso.rotation.set(lean * (1 - this.aim * 0.55) + hunch - Math.cos((v2 - 0.35) * TAU) * lerp(0.015, 0.045, g) * move + rolling * 0.8 - this.hurt * 0.3 - this.pitch * 0.25,
       -this.hipYaw - twist * lerp(1.7, 2.3, g) * (1 - this.aim * 0.35), side * lerp(0.06, 0.035, g) * move + tz + this.hurt * 0.12 - cs * hg * (1 - st) * 0.07);
     if (reload >= 0) this.torso.rotation.y -= 0.32 * smooth(reload / 0.12) * (1 - smooth((reload - 0.84) / 0.16));        // chap yelka oldinga: qo'l baland qurolga yetadi
     this.torso.rotation.x += dk * (0.3 + 0.12 * move - 0.24 * this.aim) * (1 - st) * (1 - hg * 0.7) + st * 0.06 - hg * (1 - dk) * 0.05;
     if (D) { const K = FALL[D.kind], j = D.jolt; this.torso.rotation.x += j * D.z * 0.75 + smooth((D.t - 0.15) / 0.35) * (1 - D.lie) * 0.45 + K.torso[0] * D.lie; this.torso.rotation.y += j * D.x * 0.7 + K.torso[1] * D.s * D.lie; this.torso.rotation.z += -j * D.x * 0.5 + K.torso[2] * D.s * D.lie; }
-    if (pose) { const r = kf(act.t, pose.torso, _k); _q2.setFromEuler(_e.set(r[0], r[1], r[2], 'XYZ')); this.torso.quaternion.slerp(_q2, aw); this.hips.quaternion.slerp(_q2.identity(), aw); }
+    if (pose) { const r = K(at, pose.torso, _k); _q2.setFromEuler(_e.set(r[0], r[1], r[2], 'XYZ')); this.torso.quaternion.slerp(_q2, aw); this.hips.quaternion.slerp(_q2.identity(), aw); }
     this.torso.scale.setScalar(1 + Math.sin(t * 2.2) * 0.008 * (1 - move));
     // Gavdaning umumiy burilishi: bosh va qurolni undan mustaqil barqaror tutish uchun
     const inv = _q.setFromEuler(this.torso.rotation).premultiply(_q2.setFromEuler(this.hips.rotation)).invert();
     _e.set(-this.pitch * 0.8 + this.sprint * 0.1 + tf * 0.35 + hunch * 0.5 + bob * 0.5, (clamp(turn, -0.8, 0.8) + Math.sin(t * 0.55) * Math.sin(t * 0.23) * 0.35 * (1 - move)) * (1 - this.aim), this.aim * 0.07 + this.headLag.step(-ts * 0.7, dt) + Math.sin(t * 1.3) * 0.02 * (1 - move), 'YXZ');
-    this.head.quaternion.setFromEuler(_e).premultiply(inv); const curl = Math.max(rolling, flipping); if (curl > 0) this.head.quaternion.slerp(_q2.identity(), Math.min(1, curl * 1.6));
+    this.head.quaternion.setFromEuler(_e).premultiply(inv); if (rolling > 0) this.head.quaternion.slerp(_q2.identity(), Math.min(1, rolling * 1.6));
     if (D) { const K = FALL[D.kind], h = K.head, n = smooth((D.t - 0.2) / 0.3) * (1 - D.lie); this.head.quaternion.slerp(_q2.setFromEuler(_e.set(h[0] * D.lie + n * 0.4 - D.jolt * D.z * -0.6, h[1] * D.s * D.rest + D.jolt * D.x * 0.5, h[2] * D.s * D.rest, 'YXZ')), this.dead); }
 
-    if (pose) { const r = this.tumble.rotation; _q2.setFromEuler(_e.set(-r.x * 0.62 - this.torso.rotation.x * 0.5, -r.y * 0.6, -r.z * 0.45, 'YXZ')); this.head.quaternion.slerp(_q2, aw); this.torso.updateWorldMatrix(true, false); }
+    if (pose) { const r = this.tumble.rotation; _q2.setFromEuler(_e.set(-r.x * 0.62 - this.torso.rotation.x * 0.5, air ? -Math.sin(r.y) * 0.75 : -r.y * 0.6, -r.z * 0.45, 'YXZ')); this.head.quaternion.slerp(_q2, aw); this.torso.updateWorldMatrix(true, false); }
 
     // Oyoqlar: tayanch (tovon -> tovondan ko'tarilish -> barmoqdan itarish) va siltash
     const hq = _hq.setFromEuler(this.hips.rotation).invert(), md = _md.set(this.mx, 0, this.mz).normalize();
@@ -432,9 +435,9 @@ export class Character {
       _t.x -= this.hips.position.x; _t.y = 0.1 - hipY + lift; _t.applyQuaternion(hq);
       const tuck = Math.max(this.air, rolling), up = clamp(vy / 7, -1, 1) * 0.5 + 0.5;
       if (sk > 0.01) { _e2.set(sd * 0.2, 0, -sd * 0.06).applyAxisAngle(_up, this.hipYaw).addScaledVector(md, i ? 0.44 : -0.2); _e2.y = 0.1 - hipY; _t.lerp(_e2.applyQuaternion(hq), sk); foot = lerp(foot, i ? -0.3 : 0.35, sk); }
-      _t.lerp(_e2.set(sd * 0.15, i ? lerp(-0.6, -0.5, up) : lerp(-0.56, -0.3, up), i ? lerp(-0.02, -0.34, up) : lerp(0.2, 0.34, up)), this.air * (1 - flipping)); _t.lerp(_e2.set(sd * 0.13, -0.3, 0.24), Math.max(rolling, flipping)); 
+      _t.lerp(_e2.set(sd * 0.15, i ? lerp(-0.6, -0.5, up) : lerp(-0.56, -0.3, up), i ? lerp(-0.02, -0.34, up) : lerp(0.2, 0.34, up)), this.air); _t.lerp(_e2.set(sd * 0.13, -0.3, 0.24), rolling);
       if (D) { const K = FALL[D.kind].legs[(D.s > 0) === !!i ? 1 : 0]; _t.lerp(_e2.set(sd * K[0], K[1], K[2]), smooth(D.lie * 1.1)); foot = lerp(foot, 0.5, D.lie); }
-      if (pose) { const r = kf(act.t, i ? pose.L1 : pose.L0, _k); _e2.set(r[0], r[1], r[2]); if (pose.ground) this.hips.worldToLocal(this.root.localToWorld(_e2)); _t.lerp(_e2, aw); foot = lerp(foot, pose.ground ? (i ? -0.5 : 0.3) : 0.55, aw); }
+      if (pose) { const r = K(at, i ? pose.L1 : pose.L0, _k); _e2.set(r[0], r[1], r[2]); if (pose.ground) this.hips.worldToLocal(this.root.localToWorld(_e2)); _t.lerp(_e2, aw); foot = lerp(foot, pose.ground ? (i ? -0.5 : 0.3) : air ? lerp(0.75, i ? -0.35 : 0.6, smooth((at - 0.7) / 0.3)) : 0.55, aw); }
       _pole.set(sd * (0.16 + st * 0.35 + kn * 0.1 + (D && D.kind === 'front' ? D.lie * 1.6 : 0) + (pose?.ground ? (i ? 0.1 : 0.9) * aw : 0)), 0, 1); const L = this.legs[i]; L.solve(_s, _t, _pole); L.end.rotation.set(foot * this.dir + tuck * 0.5, sd * lerp(0.16, 0.05, g), 0);
     }
 
@@ -459,8 +462,9 @@ export class Character {
     }
     // Qo'llar tutqichlarga IK bilan boradi
     const drop = on(0.12, 0.18); this.mag.position.set(0, rr > 0 && rr < 0.2 ? -drop * 0.24 : 0, 0); this.mag.visible = !(rr > 0.18 && rr < 0.33);
-    const hp = pose && act.hands, hw0 = hp ? aw * pose.plant[0] * act.hold : 0, hw1 = hp ? aw * pose.plant[1] * act.hold : 0, fw = pose && !pose.ground ? aw * (1 - act.hold * 0.3) : 0;
+    const hp = pose && act?.hands, hw0 = hp ? aw * pose.plant[0] * act.hold : 0, hw1 = hp ? aw * pose.plant[1] * act.hold : 0, fw = pose && !pose.ground && !air ? aw * (1 - act.hold * 0.3) : 0;
     if (fw && !pose.plant[0]) this.gun.position.lerp(_e2.set(...pose.free), fw);
+    if (air) { this.gun.position.lerp(_e2.set(...kh(at, pose.H0, _k)), aw); this.gun.quaternion.slerp(_qb.setFromEuler(_e.set(...pose.gun, 'YXZ')), aw); }
     if (hw0 > 0) {        // o'ng qo'l qurol bilan birga tayanadi: qurol yotqiziladi
       this.torso.getWorldQuaternion(_qa).invert().multiply(this.root.quaternion).multiply(_qb.setFromEuler(_e.set(0, 0, PI / 2, 'YXZ'))); this.gun.quaternion.slerp(_qa, hw0);
       _pp.copy(act.hands[0]); _pp.y += 0.1; this.torso.worldToLocal(_pp).sub(_e2.set(0, -0.05, -0.02).applyQuaternion(this.gun.quaternion)); this.gun.position.lerp(_pp, hw0);
@@ -476,6 +480,7 @@ export class Character {
       lh.lerp(at(0.05, 0.11, 0.06 - bump(0.68, 0.77) * 0.13), on(0.6, 0.68)); lh.lerp(at(0.01, 0, 0.25), on(0.8, 0.92));
     }
     if (fw && !pose.plant[1]) lh.lerp(_e2.set(...pose.free), fw);
+    if (air) lh.lerp(_e2.set(...kh(at, pose.H1, _k)), aw);
     if (hw1 > 0) { _pp.copy(act.hands[1]); _pp.y += 0.07; lh.lerp(this.torso.worldToLocal(_pp), hw1); }
     _s.set(0.225, 0.35, 0.05); _pole.set(0.8 - sp * 0.5, -1 + sp * 0.4, -sp * 1.1); this.arms[1].solve(_s, lh, _pole);
     _e.set(-0.5 + pump * 0.7, -0.15, 0, 'YXZ'); this.arms[1].end.quaternion.copy(this.gun.quaternion).slerp(_qb.setFromEuler(_e), sp);

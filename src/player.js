@@ -7,7 +7,7 @@ import { Cover, findCover } from './cover.js';
 import { Bubble } from './shield.js';
 import { V, clamp, damp, dampAngle, wrapAngle, rand, lerp, smooth } from './util.js';
 
-const R = 0.42, H = 1.75, GRAV = 22, JUMP = 8.2;
+const R = 0.42, H = 1.75, GRAV = 22, JUMP = 8.2, LEAP = 8.4;
 const _d = V(), _a = V(), _b = V(), _c = V();
 
 export class Player {
@@ -25,7 +25,7 @@ export class Player {
       yaw: Math.PI, pitch: -0.05, facing: Math.PI, hp: 100, maxHp: 100, dead: false, grounded: true, visY: 0,
       wi: 0, owned: 1, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, charge: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42,
       reserve: 150, fireT: 0, combatT: 0, reloadT: -1, bloom: 0, recoilP: 0,
-      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, camDist: 4.3,
+      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, camDist: 4.3,
     });
     this.mags = WEAPONS.map((w) => w.mag); this.char.setGun(0);
     for (const s of this.flying) this.g.scene.remove(s.mesh); this.flying = [];
@@ -95,7 +95,6 @@ export class Player {
     if (cv) { if (inp.firePressed) cv.buf = cv.hold = 0.6; else if (inp.fire) cv.hold = Math.max(cv.hold, 0.45); }
     const shooting = (inp.fire || inp.firePressed || cv?.buf > 0) && !this.dead; if (cv ? cv.peek > 0.4 : shooting || inp.aim) this.combatT = cv ? 0.12 : 1.1; else if (cv) this.combatT = 0;
     this.aiming = inp.aim && !this.dead && !this.act && !(cv && cv.peek < 0.3);
-    this.flipT = this.flipT >= 0 && this.flipT < 1 ? this.flipT + dt / 0.56 : -1;
     // Tez yugurishdan keskin to'xtash yoki orqaga burilish: tormozlanib sirg'alish
     const hv = Math.hypot(v.x, v.z), against = moving && (v.x * _d.x + v.z * _d.z) < -0.3 * hv;
     if (this.wasSprint && this.grounded && !this.act && hv > 6.2 && (!moving || against)) { this.skidT = 0.16; g.audio.skid(); }
@@ -128,19 +127,23 @@ export class Player {
       this.rollT += dt / 0.52; const s = lerp(12, 5, this.rollT); v.x = this.rollDir.x * s; v.z = this.rollDir.z * s;
       if (this.rollT >= 1) this.rollT = -1;
     } else {
-      const sp = this.dead ? 0 : this.crouch ? (this.aiming ? 1.8 : 2.6 * (inp.amp ?? 1)) : this.aiming ? 2.7 : sprint ? 8.3 + this.flow * 1.1 : 4.7 * (inp.amp ?? 1), k = this.skidT > 0 ? 14 : this.grounded ? (moving ? 11 : 15) : 4, go = moving && this.skidT <= 0 ? 1 : 0;
+      const sp = this.dead ? 0 : this.crouch ? (this.aiming ? 1.8 : 2.6 * (inp.amp ?? 1)) : this.aiming ? 2.7 : sprint ? 8.3 + this.flow * 1.1 + (this.flipT >= 0 ? 1.2 : 0) : 4.7 * (inp.amp ?? 1), k = this.skidT > 0 ? 14 : this.grounded ? (moving ? 11 : 15) : 4, go = moving && this.skidT <= 0 ? 1 : 0;
       v.x = damp(v.x, _d.x * sp * go, k, dt); v.z = damp(v.z, _d.z * sp * go, k, dt);
     }
-    if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead && !this.act) { v.y = JUMP; this.crouch = false; this.grounded = false; this.coyote = this.jumpBuf = 0; g.audio.jump(); this.char.squash(4.2); g.fx.burst(p, 10, 2.8, 'dust', { jit: 0.16, life: 0.5, size: 0.45, grav: -0.2 }); if (sprint) { this.flipT = 0; g.audio.dash(); } }
+    if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead && !this.act) { v.y = JUMP; this.crouch = false; this.grounded = false; this.coyote = this.jumpBuf = 0; g.audio.jump(); this.char.squash(4.2); g.fx.burst(p, 10, 2.8, 'dust', { jit: 0.16, life: 0.5, size: 0.45, grav: -0.2 }); if (sprint) this.#leap(hv); }
     const px = p.x, pz = p.z;
     if (this.vault) this.#vaultStep(dt); else {
-    v.y -= GRAV * dt; p.x += v.x * dt; p.z += v.z * dt; w.resolve(p, R, H);
+    v.y -= (this.flipT < 0 ? GRAV : Math.abs(v.y) < 2.2 ? 16.5 : v.y > 0 ? 23 : 26) * dt; p.x += v.x * dt; p.z += v.z * dt; w.resolve(p, R, H);
     const oldY = p.y; p.y += v.y * dt;
     const gy = w.ground(p.x, p.z, R, Math.max(oldY, p.y));
     if (p.y <= gy + (this.grounded && v.y <= 0 ? 0.42 : 0) && v.y <= 0) {
       if (!this.grounded && v.y < -5) { g.audio.land(); this.char.squash(clamp(v.y * 0.42, -6, -2.4)); g.fx.addShake(0.08); if (v.y < -9) g.fx.ring(p.clone().setY(gy + 0.06), 1.7, 'haze', 0.35); g.fx.burst(p, 8, 2, 'dust', { jit: 0.16, life: 0.5, size: 0.4, grav: 0 }); }
       p.y = gy; v.y = 0; this.grounded = true; this.coyote = 0.1;
     } else this.grounded = false;
+    }
+    if (this.flipT >= 0) {        // poza parvozga bog'langan: tepada sekinlashadi, tushishda yerga tayyorlanadi
+      if (this.grounded || this.vault || this.dead) { if (this.grounded && !this.dead && !this.vault) { this.flow = Math.min(1, this.flow + 0.3); this.camLow = Math.max(this.camLow, 0.42); this.stepKick = 1; g.fx.burst(_a.set(p.x, p.y + 0.08, p.z), 8, 3, 'dust', { jit: 0.2, life: 0.45, size: 0.4, grav: -0.2 }); } this.flipT = -1; }
+      else this.flipT = Math.max(this.flipT, v.y > 0 ? 0.5 - (0.5 * v.y) / LEAP : Math.min(1, 0.5 - (0.5 * v.y) / LEAP));
     }
     this.visY = this.grounded ? damp(this.visY, p.y, 18, dt) : damp(this.visY, p.y, 45, dt);
     const speed = Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-4), V1 = this.vault;
@@ -168,13 +171,13 @@ export class Player {
       mx: v.x * cf - v.z * sf, mz: v.x * sf + v.z * cf, speed: this.rollT >= 0 ? 0 : Math.min(speed, 10), grounded: this.grounded || !!V1, sprint: sprint && this.slideT < 0, act: this.#actPose(),
       aiming: (this.combatT > 0) && !this.act && !this.dead, pitch: this.combatT > 0 ? this.pitch : 0, reload: this.reloadT, roll: this.rollT, dead: this.dead,
       duck: this.duck, cov: this.cover ? this.#covPose() : null,
-      turn: this.cover ? this.cover.look * 0.9 * (1 - this.cover.peek) : combat ? 0 : clamp(wrapAngle(this.yaw - this.facing) * (moving ? 0.25 : 0.4), -0.6, 0.6), ax: wx * cf - wz * sf, az: wx * sf + wz * cf, vy: this.grounded ? 0 : v.y, skid: this.skidT > 0 ? 1 : 0, flip: this.flipT, weak: this.hp / this.maxHp < 0.3 && !this.dead ? 1 : 0,
+      turn: this.cover ? this.cover.look * 0.9 * (1 - this.cover.peek) : combat ? 0 : clamp(wrapAngle(this.yaw - this.facing) * (moving ? 0.25 : 0.4), -0.6, 0.6), ax: wx * cf - wz * sf, az: wx * sf + wz * cf, vy: this.grounded ? 0 : v.y, skid: this.skidT > 0 ? 1 : 0, flip: this.flipT, flipK: this.flipK, weak: this.hp / this.maxHp < 0.3 && !this.dead ? 1 : 0,
     });
     if (this.shieldT > 0 && (this.shieldT -= dt) <= 0) { this.shieldT = 0; g.audio.shieldOff(); }
     this.bubble.update(dt, this.dead ? 0 : this.shieldT, p.x, this.visY, p.z, this.low);
-    // Soya izlari: dumalash, salto va yugurish boshlanishida
-    this.burstT = Math.max(0, this.burstT - dt); this.rush = damp(this.rush, this.rollT >= 0 ? 1 : this.act ? 0.7 : this.burstT > 0 ? 0.75 : sprint ? 0.42 : 0, this.rollT >= 0 ? 24 : 7, dt);
-    if (this.act || this.flipT >= 0 || this.burstT > 0) { if ((this.ghostT -= dt) <= 0) { this.ghostT = 0.085; this.ghosts.snap(this.rollT >= 0 ? 1 : this.act ? 0.3 : 0.6); } } else this.ghostT = 0;
+    // Soya izlari: dumalash, sakrash va yugurish boshlanishida
+    this.burstT = Math.max(0, this.burstT - dt); this.rush = damp(this.rush, this.rollT >= 0 ? 1 : this.act ? 0.7 : this.flipT >= 0 ? 0.85 : this.burstT > 0 ? 0.75 : sprint ? 0.42 : 0, this.rollT >= 0 ? 24 : 7, dt);
+    if (this.act || this.flipT >= 0 || this.burstT > 0) { if ((this.ghostT -= dt) <= 0) { this.ghostT = 0.085; this.ghosts.snap(this.rollT >= 0 ? 1 : this.act || this.flipT >= 0 ? 0.3 : 0.6); } } else this.ghostT = 0;
     this.ghosts.update(dt);
     if (this.skidT > 0 && Math.random() < dt * 30) g.fx.burst(_a.set(p.x + v.x * 0.05, p.y + 0.08, p.z + v.z * 0.05), 1, 2.2, 'dust', { jit: 0.16, life: 0.4, size: 0.3, grav: -0.3 });
     // Oyoq yerga tekkan paytda ovoz va chang
@@ -184,6 +187,11 @@ export class Player {
     if (this.hp / this.maxHp < 0.3 && !this.dead && (this.lowT -= dt) <= 0) { this.lowT = 0.95; g.audio.heart(); }
   }
 
+  /** Yugurib sakrash: oldinga kuchli depsinish. Ketma-ket harakatda (oshib o'tish, sirpanish, sakrash) burama bilan almashadi */
+  #leap(hv) {
+    const g = this.g, p = this.pos, s = Math.max(hv, 9.6 + this.flow); this.flipK = this.flow > 0.12 && !this.flipK ? 1 : 0; this.flipT = 0; this.vel.y = LEAP; this.vel.x = _d.x * s; this.vel.z = _d.z * s; g.audio.dash();
+    for (let i = 0; i < 5; i++) g.fx.emit(_a.set(p.x, p.y + 0.12, p.z), _b.set(-_d.x * (1 + i * 0.7) + (Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.6, -_d.z * (1 + i * 0.7) + (Math.random() - 0.5) * 1.4), 0.45, 0.4, 'dust');
+  }
   #startVault(dir, hv) {
     const J = this.jumpBuf > 0, fast = this.sprinting, vt = findVault(this.g.world, this.pos, dir, fast ? 1.15 : 1.35, R, H); if (!vt || (!this.grounded && this.pos.y < this.g.world.ground(this.pos.x, this.pos.z, R, this.pos.y) - 0.1)) return;
     // Yugurib kelganda uch usul navbatlashadi, sekin kelganda qo'lga tayanib oshadi
@@ -316,7 +324,7 @@ export class Player {
     this.shoulder = damp(this.shoulder, cv && !cv.low && (cv.mode === 'side' ? cv.side : cv.look) < 0 && -(d.x * cv.n.x + d.z * cv.n.z) > 0 ? -1 : 1, 6, dt);
     const side = lerp(0.62, 0.68, z) * this.shoulder * (1 - dk), dist = lerp(4.3 - this.relCam * 0.9 + this.rush * 0.55 * calm - dk * 0.8, this.W.near || 2.1, z), up = lerp(1.78 - this.rush * 0.16, 1.62, z) - this.camLow * 0.72 - this.duck * (cv ? 0.3 : 0.42) + (cv && z > 0 ? Math.max(0, this.#gunY() - 1.3) * z : 0);
     // Sirpanishda kamera pastga tushib qiyshayadi, yonlab oshganda harakat tomonga og'adi
-    const sl = this.slideT >= 0 && this.slideT < 0.8 ? 1 : 0; this.camLow = damp(this.camLow, sl || (this.vault ? -0.7 : 0), sl ? 9 : this.vault ? 7 : this.camLow < 0 ? 2.2 : 6, dt); this.camTilt = damp(this.camTilt, sl ? -0.17 : this.vault ? [0, 0.06, -0.06][this.vault.kind] : 0, sl ? 8 : 6, dt);
+    const sl = this.slideT >= 0 && this.slideT < 0.8 ? 1 : 0; this.camLow = damp(this.camLow, sl || (this.vault ? -0.7 : this.flipT >= 0 ? -0.3 : 0), sl ? 9 : this.vault ? 7 : this.camLow < 0 ? 2.2 : 6, dt); this.camTilt = damp(this.camTilt, sl ? -0.17 : this.vault ? [0, 0.06, -0.06][this.vault.kind] : this.flipT >= 0 ? (this.flipK ? 0.05 : -0.035) : 0, sl ? 8 : 6, dt);
     const pivot = _a.set(this.pos.x, this.visY + up - dk * 1.3, this.pos.z), sg = Math.sign(side) || 1, sd = Math.abs(side), right = _b.set(-Math.cos(yaw) * sg, 0, Math.sin(yaw) * sg);
     let h = w.raycast(pivot, right, sd, 0.2); pivot.addScaledVector(right, h ? Math.max(0, h.t - 0.02) : sd);
     const back = _c.copy(d).negate(); h = w.raycast(pivot, back, dist, 0.2); const want = h ? Math.max(0.25, h.t - 0.02) : dist;
