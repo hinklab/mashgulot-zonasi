@@ -16,7 +16,7 @@ import { Duel } from './duel.js';
 import { levelOf, applyLevel, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
 import { Gyro, GYRO_MODE } from './gyro.js';
-import { WEAPONS, UPGRADES } from './weapons.js';
+import { WEAPONS, UPGRADES, advise } from './weapons.js';
 import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
 
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
@@ -274,7 +274,7 @@ class Game {
   /** 3 ta tasodifiy kuchaytirish; jon kam bo'lsa, zirh albatta chiqadi */
   drawUpgrades() {
     const all = this.upgradeList().filter((u) => u.n < u.max); for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-    const P = this.player, hp = all.findIndex((u) => u.id === 'hp'); if (P.hp < P.maxHp * 0.35 && hp > 2) all[1] = all[hp]; return all.slice(0, 3);
+    const P = this.player, hp = all.findIndex((u) => u.id === 'hp'); if (P.hp < P.maxHp * 0.35 && hp > 2) all[1] = all[hp]; const L = all.slice(0, 3), A = advise(L, P, (this.net.on ? this.upN + 1 : this.wave) + 1); for (const u of L) if (u.id === A.id) u.why = A.why; return L;
   }
   offerUpgrade() {
     const P = this.player; this.state = 'upgrade'; this.scr.back = null; if (this.net.on) this.#clearInput(); this.unlock(); const gun = WEAPONS[P.owned]; if (gun) P.owned++;

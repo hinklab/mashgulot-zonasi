@@ -25,7 +25,7 @@ export class Player {
       yaw: Math.PI, pitch: -0.05, facing: Math.PI, hp: 100, maxHp: 100, dead: false, grounded: true, visY: 0,
       wi: 0, owned: 1, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, charge: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42,
       reserve: 150, fireT: 0, combatT: 0, reloadT: -1, bloom: 0, recoilP: 0,
-      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, camDist: 4.3,
+      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, shotsCrit: 0, camDist: 4.3,
     });
     this.mags = WEAPONS.map((w) => w.mag); this.char.setGun(0);
     for (const s of this.flying) this.g.scene.remove(s.mesh); this.flying = [];
@@ -296,7 +296,7 @@ export class Player {
     }
     g.net.say('f', this.wi, ...ends); g.fx.muzzle(m); g.audio[W.id === 'rifle' ? 'shot' : W.id](); this.char.kick(one && W.id === 'rifle' ? 1 : 2.2);
     this.bloom = Math.min(1, this.bloom + 0.16); const k = W.kick * (this.aiming ? 0.7 : 1) * (firm < 1 ? 0.7 : 1); this.pitch = Math.min(1.05, this.pitch + k); this.recoilP += k; this.yaw += rand(-0.3, 0.3) * W.kick; g.fx.addShake(W.shake);
-    if (!hurt.size) return; this.shotsHit++;
+    if (!hurt.size) return; this.shotsHit++; for (const h of hurt.values()) if (h.crit) { this.shotsCrit++; break; }
     const first = hurt.keys().next().value; for (const [e, h] of hurt) g.damageEnemy(e, h.dmg, h.crit, h.dir, W.push);
     if (this.chain && (this.charge += W.charge) >= 6) { this.charge = 0; g.chain(first, this.chain, 28 * this.dmgK); }
   }

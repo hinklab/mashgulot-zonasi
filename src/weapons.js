@@ -18,3 +18,24 @@ export const UPGRADES = [
   { id: 'crit', max: 3, name: 'Aniq zarba', rows: (P) => [['Boshga zarar', times(P.critK), times(P.critK + 0.5)]], f: (P) => (P.critK += 0.5) },
   { id: 'boom', max: 2, name: 'Portlovchi yakun', desc: 'Yo\u2018q qilingan robot portlab, atrofidagilarga zarar yetkazadi.', rows: (P) => [['Ehtimol', pct(P.boom), pct(P.boom + 0.3)]], f: (P) => (P.boom += 0.3) },
 ];
+
+/**
+ * Chiqqan uchta kuchaytirishdan o'yinchining hozirgi holatiga eng mosi. next - keyingi to'lqin raqami.
+ * Har biriga foyda bahosi beriladi: jon kam bo'lsa zirh va jon qaytarish, olomonda chaqmoq va portlash, bossga qarshi zarar ko'tariladi.
+ */
+export function advise(list, P, next) {
+  const lost = 1 - P.hp / P.maxHp, boss = next >= 5, head = P.shotsHit ? P.shotsCrit / P.shotsHit : 0;
+  const S = {
+    dmg: [boss ? 1.9 : 1.5, boss ? 'Boss tezroq yiqiladi' : 'Robotlar tezroq yiqiladi'],
+    hp: [1.1 + lost * 1.8, lost > 0.4 ? 'Joningiz kam, to\u2018liq tiklaydi' : 'Keyingi to\u2018lqin og\u2018irroq'],
+    leech: [1.1 + lost * 0.9 + (boss ? -0.4 : 0.2), lost > 0.4 ? 'Joningiz kam, jangda tiklanadi' : 'Robotlar ko\u2018p, jon tez tiklanadi'],
+    chain: [boss ? 1 : 1.5, 'Robotlar to\u2018da bo\u2018lib keladi'],
+    boom: [boss ? 0.8 : 1.35, 'Robotlar to\u2018da bo\u2018lib keladi'],
+    crit: [0.6 + head * 1.6, head > 0.3 ? 'Boshga ko\u2018p tekkizyapsiz' : 'Boshga otsangiz, foydasi katta'],
+    reload: [1.2, 'Kamroq to\u2018xtab, ko\u2018proq otasiz'],
+    spear: [1.1, boss ? 'Nayza bossga kuchli zarba beradi' : 'Nayza to\u2018dani birdan yiqitadi'],
+    roll: [0.8 + lost * 0.3, 'Zarbalardan osonroq qochasiz'],
+  };
+  let best = null; for (const u of list) if (!best || S[u.id][0] > S[best.id][0]) best = u;
+  return best && { id: best.id, why: S[best.id][1] };
+}
