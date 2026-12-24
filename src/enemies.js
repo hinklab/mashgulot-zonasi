@@ -16,7 +16,7 @@ export function prewarm(scene, isLow) { low = isLow; const list = Object.entries
 const _q = V(), GONE = { boss: [3.4, 1.2] };
 class Wreck {
   constructor(g, e, dir, power) {
-    this.g = g; this.m = e.m; this.type = e.type; this.t = 0; this.boom = 0; const m = e.m, big = e.type === 'boss', k = big ? 2.4 : 1, c = Math.cos(e.yaw), s = Math.sin(e.yaw), sc = m.root.scale.x; [this.hold, this.fade] = GONE[e.type] || [0.75, 0.55]; m.root.scale.setScalar(clamp(sc, 0.9, 1.1)); m.root.updateMatrixWorld(true);
+    this.g = g; this.m = e.m; this.type = e.type; this.t = 0; this.boom = 0; const m = e.m; if (m.outline) m.outline.visible = false; const big = e.type === 'boss', k = big ? 2.4 : 1, c = Math.cos(e.yaw), s = Math.sin(e.yaw), sc = m.root.scale.x; [this.hold, this.fade] = GONE[e.type] || [0.75, 0.55]; m.root.scale.setScalar(clamp(sc, 0.9, 1.1)); m.root.updateMatrixWorld(true);
     const lx = dir.x * c - dir.z * s, lz = dir.x * s + dir.z * c, list = m.legs ? [m.body, m.head, ...m.arms, ...m.legs.flatMap((l) => [l.upper, l.lower, l.end])] : [m.body, ...m.rot];
     this.parts = list.map((o, i) => {
       if (o !== m.body) m.root.attach(o); const leg = m.legs && i > m.arms.length + 1, main = o === m.body, f = (leg ? 0.35 : main ? 0.6 : 1) * power * (big ? 0.5 : 1);
@@ -92,7 +92,7 @@ export class Enemy {
     const B = this.m.body.rotation; B.x += clamp(this.kx.step(0, dt), -0.7, 0.7); B.z += clamp(this.kz.step(0, dt), -0.6, 0.6);
     this.heat = damp(this.heat, this.heatT, 12, dt); this.glow = damp(this.glow, this.glowT, 16, dt); setLook(this.m, 1 - smooth(this.age / 0.7), this.heat + this.flash * 0.8, this.glow + this.flash * 0.6);
     const k = 0.86 + 0.14 * smooth(this.age / 0.5), y = clamp(this.sq.step(this.sqT, dt), 0.7, 1.28), w = 1 / Math.sqrt(y); this.zs = damp(this.zs, this.zT, 22, dt); this.m.root.scale.set(k * w, k * y, k * w * this.zs);
-    this.sync();
+    if (this.m.outline) this.m.outline.visible = this.dist > 5; this.sync();
   }
   steer(dt, dir, speed, turn = 9, face = null) {
     const k = this.type === 'boss' ? 4 : 8; this.vel.x = damp(this.vel.x, dir.x * speed, k, dt); this.vel.z = damp(this.vel.z, dir.z * speed, k, dt);
@@ -169,13 +169,15 @@ export class Enemy {
 
   _shooter(dt, g, P) {
     const dir = _e.set(0, 0, 0); this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = rand(1.2, 3); this.strafe *= -1; }
-    let sp = this.speed;
+    let sp = this.speed; this.holdT ??= rand(5, 9); if (this.sees || !P.hidden) this.holdT = this.holdT > 0 && P.cover ? this.holdT : rand(5, 9); const hold = P.hidden && !this.sees && this.dist > 5 && this.dist < 17 && (this.holdT -= dt) > 0;
     if (this.act === 'aim') { sp = 0; const k = clamp(this.t / 0.6, 0, 1); this.heatT = k * 0.7; this.glowT = 1 + k * 2.4; if (this.sees) { this.#muzzle(this.burst % 2, _c); g.fx.sight(_c, P.center(_f), k); } if (this.t > 0.6) { this.act = 'fire'; this.burst = 3; this.t = 0.2; } }
     else if (this.act === 'fire') { sp = 0; this.heatT = 0.6; this.glowT = 2; if (this.t > 0.16) { this.t = 0; this.burst--; this.sq.v -= 0.7; this.#shoot(this.burst % 2, 18, 6, 0.05); if (this.burst <= 0) { this.act = null; this.cd = rand(1.5, 2.6); if (Math.random() < 0.55) this.#cover(); } } }
     else if (this.cov && (this.covT -= dt) > 0) { dir.subVectors(this.cov, this.pos).setY(0); if (dir.length() < 0.5) dir.set(0, 0, 0); else { dir.normalize(); sp *= 1.25; this.unjam(dt, dir); } if (this.covT < 0.05 || (this.cd <= 0 && this.sees)) this.cov = null; }
+    // O'yinchi pana ortida: darrov aylanib o'tmaydi, bir necha soniya joyida poylab turadi, keyin yaqinlashadi
+    else if (hold) { dir.set(Math.cos(this.toP) * this.strafe, 0, -Math.sin(this.toP) * this.strafe); sp *= 0.35; }
     else if (!this.sees || this.dist > 17) { this.path(dir); this.unjam(dt, dir); }
     else { const c = Math.cos(this.toP), s = Math.sin(this.toP), away = this.dist < 7 ? -1 : 0; dir.set(c * this.strafe + s * away, 0, -s * this.strafe + c * away).normalize(); sp *= 0.7; if (this.cd <= 0 && this.age > 1 && !P.dead) { this.act = 'aim'; this.t = 0; g.audio.charge(this.pos); } }
-    this.steer(dt, dir, sp, 7, this.sees ? this.toP : null); if (this.move(dt)) this.strafeT -= dt * 4;
+    this.steer(dt, dir, sp, 7, this.sees || hold ? this.toP : null); if (this.move(dt)) this.strafeT -= dt * 4;
     this.m.walk(dt, this.lx, this.lz, { lean: 0.09, low: this.low = damp(this.low || 0, this.act ? 0.1 : this.cov && !dir.lengthSq() ? 0.16 : 0, 9, dt), grounded: this.grounded }); this.#step(0.13);
     const pitch = this.sees ? -Math.atan2(this.dy + 0.95 - 1.25, Math.max(1, this.dist)) : 0.5, rec = this.act === 'fire' ? Math.max(0, 0.1 - this.t) * 2.5 : 0; this.m.body.rotation.x -= rec * 0.5;
     this.m.arms.forEach((a, i) => { a.rotation.x = damp(a.rotation.x, this.act ? pitch : this.sees ? pitch + 0.25 : 0.7, 14, dt); a.position.z = 0.02 - (this.burst % 2 === i ? rec : 0); }); this.m.head.rotation.x = pitch * 0.6; this.m.head.rotation.y = damp(this.m.head.rotation.y, clamp(wrapAngle(this.toP - this.yaw), -0.9, 0.9), 9, dt);

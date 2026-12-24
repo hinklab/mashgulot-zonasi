@@ -79,10 +79,23 @@ export function actorMat({ bones = 0, rim = 0x35589c, power = 0.4, robot = false
         reflectedLight.directDiffuse=(reflectedLight.directDiffuse+BRDF_Lambert(diffuseColor.rgb)*vLamp)*vAl;reflectedLight.indirectDiffuse*=vAl;
         {vec3 v=normalize(vViewPosition);float nv=clamp(dot(normal,v),0.,1.),fr=1.-nv;fr*=fr*fr;vec3 r=reflect(-v,normal);float ry=dot(r,viewMatrix[1].xyz);
         float g=max(dot(normal,normalize(v+directionalLights[0].direction)),0.);g*=g;g*=g;g*=g;g*=g;g*=g;
-        totalEmissiveRadiance+=uRim*fr+vSp.x*((diffuseColor.rgb+.03)*(mix(vec3(.02,.02,.03),vec3(.3,.44,.78),smoothstep(.0,.8,ry)*(.45+.55*smoothstep(-.2,.6,r.x)))+vLamp*.09)+vec3(.55,.66,.85)*g*(.25+diffuseColor.rgb))${robot ? '+vec3(1.5,.2,.03)*uHeat*(.045+fr*.5)+vec3(.35,.9,2.2)*vSp.y' : ''};}`)
+        totalEmissiveRadiance+=uRim*fr+vSp.x*((diffuseColor.rgb+.03)*(mix(vec3(.02,.02,.03),vec3(.3,.44,.78),smoothstep(.0,.8,ry)*(.45+.55*smoothstep(-.2,.6,r.x)))+vLamp*.09)+vec3(.55,.66,.85)*g*(.25+diffuseColor.rgb))${robot ? '+vec3(1.1,.09,.04)*.7*smoothstep(7.,20.,length(vViewPosition))*(1.-nv)+vec3(1.5,.2,.03)*uHeat*(.045+fr*.5)+vec3(.35,.9,2.2)*vSp.y' : ''};}`)
       .replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,vEm.rgb,vEm.a);\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'liteA' + bones + robot; return m;
+}
+
+/**
+ * Uzoqdagi raqib atrofidagi qizil chiziq. Model ekranda bir tekis kengaytirilib, faqat orqa tomoni chiziladi;
+ * biroz orqaga surilgani uchun ichki chiziqlar chiqmaydi. Qalinligi masofaga bog'liq emas, shuning uchun kichkina robot ham fondan ajraladi.
+ */
+function outlineMat(bones, u) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { uB: u.uB, uDis: u.uDis, uW: { value: 1 } },
+    vertexShader: `attribute float bi;uniform mat4 uB[${bones}];uniform float uDis,uW;void main(){mat4 B=uB[int(bi+.5)];vec4 p=viewMatrix*B*vec4(position,1.);vec3 n=normalize(mat3(viewMatrix)*mat3(B)*normal);
+      p.xyz*=1.+.45/max(.5,-p.z);vec4 c=projectionMatrix*p;float a=projectionMatrix[0][0]/projectionMatrix[1][1],l=length(n.xy);if(l>.001)c.xy+=n.xy/l*vec2(a,1.)*uW*(.0042+.0028*smoothstep(8.,24.,-p.z))*c.w;gl_Position=uDis>.02?vec4(2.,2.,2.,1.):c;}`,
+    fragmentShader: 'void main(){gl_FragColor=vec4(.93,.17,.12,1.);}',
+  });
 }
 
 /** Bir xil nuqtalarni birlashtiradi: videokarta har nuqtani bir marta hisoblaydi */
@@ -124,6 +137,7 @@ export function batch(root, { key, skip = [], r = 1.8, cy = 1, ...opt } = {}) {
   const bones = [], L = []; root.traverse((o) => { if (!o.isMesh || skip.includes(o)) return; let i = bones.indexOf(o.parent); if (i < 0) i = bones.push(o.parent) - 1; L.push([o, i]); });
   let g = key && geos.get(key); if (!g) { g = weld(mergeGeometries(L.map(([o, i]) => flat(o, i)))); if (key) geos.set(key, g); } for (const [o] of L) o.removeFromParent();
   const mat = actorMat({ bones: bones.length, ...opt }), m = new THREE.Mesh(g, mat), B = mat.userData.u.uB.value; m.receiveShadow = true; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r); root.add(m);
+  if (opt.robot) { const o = m.userData.outline = new THREE.Mesh(g, outlineMat(bones.length, mat.userData.u)); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = m.boundingSphere; o.renderOrder = 1; root.add(o); }
   // Ko'rinish chegarasi model bilan birga yuradi (to'rning o'zi doim noldagi koordinatada)
   const up = root.updateMatrixWorld; root.updateMatrixWorld = function (f) { up.call(this, f); const e = this.matrixWorld.elements; m.boundingSphere.center.set(e[12], e[13] + cy, e[14]); };
   m.userData.bones = bones; m.onBeforeRender = () => write(bones, root, B); return m;

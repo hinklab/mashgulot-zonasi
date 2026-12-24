@@ -10,6 +10,7 @@ import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
+import { Range } from './range.js';
 import { Touch } from './touch.js';
 import { Gyro, GYRO_MODE } from './gyro.js';
 import { WEAPONS, UPGRADES } from './weapons.js';
@@ -38,19 +39,26 @@ class Game {
   #pickupModels() {
     const glow = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) }), dark = this.world.mats.dark, br = this.world.mats.bronze, G = glow([0.3, 2.2, 0.8]), B = glow([0.3, 1.2, 2.6]);
     const h = new Builder(); h.add(dark, rbox(0.5, 0.5, 0.26, 0.07)); h.add(G, rbox(0.32, 0.1, 0.29, 0.02)); h.add(G, rbox(0.1, 0.32, 0.29, 0.02)); h.add(br, torus(0.42, 0.025));
-    const a = new Builder(); a.add(dark, rbox(0.56, 0.36, 0.34, 0.05)); a.add(br, rbox(0.6, 0.07, 0.38, 0.02), { p: [0, 0.12, 0] }); for (let i = -1; i < 2; i++) a.add(B, rbox(0.07, 0.17, 0.36, 0.02), { p: [i * 0.15, -0.05, 0] }); a.add(br, torus(0.42, 0.025)); this.proto = this.low ? { hp: solo(h.build()), ammo: solo(a.build()) } : { hp: h.build(), ammo: a.build() };
+    const sh = new THREE.Shape(); [[0, 0.32], [0.26, 0.22], [0.24, -0.06], [0, -0.33], [-0.24, -0.06], [-0.26, 0.22]].forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); const sg = (d, k) => { const q = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }); q.translate(0, 0, -d / 2); q.scale(k, k, 1); return q; };
+    const s = new Builder(); s.add(dark, sg(0.16, 1)); s.add(glow([1.25, 0.45, 2.7]), sg(0.2, 0.62)); s.add(br, torus(0.42, 0.025));
+    const a = new Builder(); a.add(dark, rbox(0.56, 0.36, 0.34, 0.05)); a.add(br, rbox(0.6, 0.07, 0.38, 0.02), { p: [0, 0.12, 0] }); for (let i = -1; i < 2; i++) a.add(B, rbox(0.07, 0.17, 0.36, 0.02), { p: [i * 0.15, -0.05, 0] }); a.add(br, torus(0.42, 0.025)); this.proto = this.low ? { hp: solo(h.build()), ammo: solo(a.build()), shield: solo(s.build()) } : { hp: h.build(), ammo: a.build(), shield: s.build() };
   }
   addPickup(x, z, kind, temp = false) { const mesh = this.proto[kind].clone(); this.scene.add(mesh); this.pickups.push({ x, z, y: this.world.ground(x, z, 0.3, 3), kind, mesh, on: true, t: 0, temp, life: 22 }); }
   #reset() {
+    if (this.range) { this.range.dispose(); this.range = null; this.enemies.length = 0; }
     for (const e of this.enemies) e.dispose(); for (const w of this.wrecks) w.dispose(); this.wrecks.length = 0; for (const p of this.pickups) this.scene.remove(p.mesh); this.enemies.length = this.shots.length = this.strikes.length = this.waves.length = this.queue.length = this.pickups.length = this.fuses.length = this.booms.length = 0;
-    this.world.resetBarrels(); for (const [x, z, k] of this.world.pickupSpots) this.addPickup(x, z, k); this.player.reset(); this.fx.reset(); Object.assign(this, { score: 0, kills: 0, wave: 0, combo: 0, comboT: 0, playT: 0, waveT: 3, spawnT: 0, between: true, flowT: 0, endT: 0, upT: 0, ended: false, slow: 1, ups: {} });
+    this.world.resetBarrels(); if (this.mode !== 'range') for (const [x, z, k] of this.world.pickupSpots) this.addPickup(x, z, k); this.player.reset(); this.fx.reset(); Object.assign(this, { score: 0, kills: 0, wave: 0, combo: 0, comboT: 0, playT: 0, waveT: 3, spawnT: 0, between: true, flowT: 0, endT: 0, upT: 0, ended: false, slow: 1, ups: {} });
   }
 
   // ---------- holat ----------
-  start() { this.audio.init(); this.#reset(); this.#clearInput(); this.state = 'play'; this.scr.show('play'); this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock(); }
+  /** mode: 'game' - to'lqinlar, 'range' - shug'ullanish zonasi (faqat nishonlar) */
+  start(mode = 'game') {
+    this.audio.init(); this.mode = mode; this.#reset(); this.#clearInput(); this.state = 'play'; document.body.classList.toggle('range', mode === 'range'); this.scr.show('play');
+    if (mode === 'range') { this.range = new Range(this); this.player.owned = WEAPONS.length; this.ui.toast('SHUG\u2018ULLANISH', 'Nishonlarni sindiring, 30 soniyada qaytadi'); } else this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock();
+  }
   resume() { this.audio.init(); this.#clearInput(); this.state = 'play'; this.scr.show('play'); this.lock(); }
   pause() { if (this.state !== 'play' || this.ended) return; this.state = 'paused'; this.scr.show('paused'); this.unlock(); this.#hint(); }
-  toMenu() { this.#reset(); this.state = 'menu'; this.scr.show('menu'); this.unlock(); }
+  toMenu() { this.mode = 'game'; document.body.classList.remove('range'); this.#reset(); this.state = 'menu'; this.scr.show('menu'); this.unlock(); }
   lock() { if (this.touch.on) return; try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => this.#hint()); } catch { /* qulf bo'lmasa ham sichqoncha ishlaydi */ } }
   /** To'liq ekran: brauzer buni faqat bosishdan keyin ruxsat etadi, shuning uchun telefonda har bosishda tekshiriladi */
   async full() {
@@ -65,7 +73,7 @@ class Game {
   #hint() { const h = document.getElementById('lockHint'); h.hidden = this.touch.on || this.state !== 'play' || !!document.pointerLockElement; clearTimeout(this.hintT); this.hintT = setTimeout(() => (h.hidden = true), 5000); }
   resetSettings() { for (const k in DEFAULTS) this.setSetting(k, DEFAULTS[k]); }
   setSetting(k, v) { this.settings[k] = v; store.set('settings', this.settings); if (k === 'vol') this.audio.setVolume(v); if (k === 'gyro') this.gyro.sync(); }
-  #clearInput() { this.keys = {}; Object.assign(this.inp, { dx: 0, dy: 0, fire: false, aim: false, firePressed: false, weapon: -1, cycle: 0, jumpPressed: false, rollPressed: false, reloadPressed: false, spearPressed: false }); this.touch.clear(); }
+  #clearInput() { this.keys = {}; Object.assign(this.inp, { dx: 0, dy: 0, fire: false, aim: false, firePressed: false, weapon: -1, cycle: 0, jumpPressed: false, rollPressed: false, reloadPressed: false, spearPressed: false, coverPressed: false }); this.touch.clear(); }
 
   #events() {
     const el = this.renderer.domElement, I = this.inp; addEventListener('resize', () => this.resize());
@@ -76,9 +84,12 @@ class Game {
     el.addEventListener('mousedown', (e) => { if (this.state !== 'play' || this.touch.on) return; if (!document.pointerLockElement) this.lock(); if (e.button === 0) I.fire = I.firePressed = true; if (e.button === 2) I.aim = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) I.fire = false; if (e.button === 2) I.aim = false; }); addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('blur', () => { this.#clearInput(); this.pause(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     addEventListener('keydown', (e) => {
-      if (this.state !== 'play') { this.scr.key(e); return; } if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'KeyC', 'KeyQ', 'KeyR'].includes(e.code) && !e.ctrlKey) e.preventDefault(); if (e.repeat) return; this.keys[e.code] = true;
-      if (e.code === 'Space') I.jumpPressed = true; if (e.code === 'KeyC') I.rollPressed = true; if (e.code === 'KeyR') I.reloadPressed = true; if (e.code === 'KeyQ') I.spearPressed = true; const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) I.weapon = n[1] - 1; if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
+      if (this.state !== 'play') { this.scr.key(e); return; } if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'KeyC', 'KeyQ', 'KeyR'].includes(e.code) || (e.ctrlKey && !e.shiftKey)) e.preventDefault(); if (e.repeat) return; this.keys[e.code] = true;
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyX') I.coverPressed = true; if (e.code === 'Space') I.jumpPressed = true; if (e.code === 'KeyC') I.rollPressed = true; if (e.code === 'KeyR') I.reloadPressed = true; if (e.code === 'KeyQ') I.spearPressed = true; const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) I.weapon = n[1] - 1; if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
     });
+    // Ctrl bosib turganda W bosilsa, brauzer sahifani yopib qo'ymasin: to'liq ekranda tugmalar o'yinga beriladi, boshqa payt so'raladi
+    document.addEventListener('fullscreenchange', () => { const k = navigator.keyboard; if (document.fullscreenElement) k?.lock?.(['ControlLeft', 'ControlRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyQ', 'KeyC'])?.catch?.(() => {}); else k?.unlock?.(); });
+    addEventListener('beforeunload', (e) => { if (this.state === 'play' && !this.touch.on && (this.keys.ControlLeft || this.keys.ControlRight)) e.preventDefault(); });
     addEventListener('wheel', (e) => { if (this.state === 'play' && !this.touch.on && e.deltaY) I.cycle = Math.sign(e.deltaY); }, { passive: true });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
   }
@@ -108,7 +119,7 @@ class Game {
   #lite() {
     const w = this.world, B = this.blobs, P = this.player, r = P.char.root; if (w.dirty) { w.dirty = false; this.renderer.shadowMap.needsUpdate = true; }
     B.begin(); if (r.visible) { const y = this.state === 'menu' ? 0 : P.grounded ? P.visY : w.ground(r.position.x, r.position.z, 0.3, P.pos.y); B.add(r.position.x, y, r.position.z, Math.max(0, r.position.y - y), P.low ? 0.6 : 0.46, P.low ? 0.8 : 1.9); }
-    for (const e of this.enemies) { const p = e.pos, y = e.type !== 'drone' && e.grounded ? p.y : w.ground(p.x, p.z, 0.3, p.y); B.add(p.x, y, p.z, Math.max(0, p.y - y), e.T.r, e.type === 'drone' ? 0.3 : e.T.h * 0.85); } B.end();
+    for (const e of this.enemies) { if (e.type === 'target') { if (e.rail && e.root.visible) B.add(e.pos.x, 0, e.pos.z, 0, 0.3, 1.2); continue; } const p = e.pos, y = e.type !== 'drone' && e.grounded ? p.y : w.ground(p.x, p.z, 0.3, p.y); B.add(p.x, y, p.z, Math.max(0, p.y - y), e.T.r, e.type === 'drone' ? 0.3 : e.T.h * 0.85); } B.end();
   }
   #menuCam(dt) {
     const p = this.player, a = 0.42 + Math.sin(this.time * 0.22) * 0.5; p.facing = 0; p.char.root.position.set(0, 0, 13); p.char.root.rotation.y = 0; p.char.root.visible = true; p.char.update(dt, {});
@@ -120,14 +131,16 @@ class Game {
     const I = this.inp, K = this.keys, on = (...c) => (c.some((k) => K[k]) ? 1 : 0); I.fwd = on('KeyW', 'ArrowUp'); I.back = on('KeyS', 'ArrowDown'); I.left = on('KeyA', 'ArrowLeft'); I.right = on('KeyD', 'ArrowRight'); I.sprint = on('ShiftLeft', 'ShiftRight'); I.amp = 1;
     const T = this.touch; if (T.on && (T.x || T.y)) { I.fwd = T.y; I.right = T.x; I.back = I.left = 0; I.sprint = T.sprint; I.amp = T.amp; }
     if (this.bot) this.bot(I, dt);
-    this.playT += dt; this.player.update(dt, I); I.dx = I.dy = 0; I.firePressed = I.jumpPressed = I.rollPressed = I.reloadPressed = I.spearPressed = false; I.weapon = -1; I.cycle = 0;
-    if ((this.flowT -= dt) <= 0) { this.flowT = 0.2; this.world.updateFlow(this.player.pos); }
+    this.playT += dt; this.player.update(dt, I); I.dx = I.dy = 0; I.firePressed = I.jumpPressed = I.rollPressed = I.reloadPressed = I.spearPressed = I.coverPressed = false; I.weapon = -1; I.cycle = 0;
+    if (this.range) { this.range.update(dt); this.player.reserve = 270; this.player.hp = this.player.maxHp; } else if ((this.flowT -= dt) <= 0) { this.flowT = 0.2; this.world.updateFlow(this.player.pos); }
     for (const e of [...this.enemies]) if (!e.dead) e.update(dt); updateWrecks(this, dt); this.#separate(); this.#shots(dt); this.#hazards(dt); this.#pickups(dt);
     if ((this.comboT -= dt) <= 0) this.combo = 0; this.#waves(dt); this.ui.update(dt); T.update(this.player);
+    if (this.ended === 'lose') this.slow = damp(this.slow, 1, 1.1, dt);        // zarba sekin, yiqilish odatdagi tezlikda
     if (this.ended && (this.endT -= dt) <= 0) this.#finish();
     else if (this.upT > 0 && (this.upT -= dt) <= 0 && !this.ended) this.offerUpgrade();
   }
   #separate() {
+    if (this.range) return;
     const E = this.enemies; for (let i = 0; i < E.length; i++) { const a = E[i]; if (a.type === 'drone') { for (let j = i + 1; j < E.length; j++) if (E[j].type === 'drone') this.#push(a.pos, E[j].pos, 1.7, 0.5); continue; } for (let j = i + 1; j < E.length; j++) { const b = E[j]; if (b.type !== 'drone') this.#push(a.pos, b.pos, a.T.r + b.T.r + 0.1, a.type === 'boss' ? 0 : b.type === 'boss' ? 1 : 0.5); } if (Math.abs(a.pos.y - this.player.pos.y) < 1.2 && !this.player.act) this.#push(a.pos, this.player.pos, a.T.r + 0.42, a.type === 'boss' ? 0 : 0.8); }
   }
   #push(a, b, r, share) { const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= r || d < 1e-4) return; const k = (r - d) / d; a.x -= dx * k * share; a.z -= dz * k * share; b.x += dx * k * (1 - share); b.z += dz * k * (1 - share); }
@@ -139,8 +152,8 @@ class Game {
     const P = this.player, c = P.center(_a); for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i], len = s.v.length() * dt; _d.copy(s.v).normalize(); s.l -= dt; const h = this.world.raycast(s.p, _d, len + s.r); let hit = false;
       _b.subVectors(c, s.p); const t = clamp(_b.dot(_d), 0, len); _b.copy(s.p).addScaledVector(_d, t); const dx = _b.x - c.x, dz = _b.z - c.z, dy = _b.y - c.y;
-      if (!P.dead && dx * dx + dz * dz < (0.38 + s.r) ** 2 && Math.abs(dy) < (P.low ? 0.6 : 1) && (!h || t <= h.t)) hit = P.hurt(s.dmg, s.p.clone().addScaledVector(_d, -4));
-      if (hit) this.fx.burst(_b, 10, 5, 'red', { life: 0.3, size: 0.1 }); else if (h) { _b.copy(s.p).addScaledVector(_d, h.t); this.fx.burst(_b, 7, 4, 'red', { life: 0.3, size: 0.09, dir: h.normal }); if (h.col?.barrel) this.damageBarrel(h.col.barrel, 8); }
+      if (!P.dead && dx * dx + dz * dz < (0.38 + s.r) ** 2 && Math.abs(dy) < (P.low ? 0.6 : 1) && (!h || t <= h.t)) { hit = P.hurt(s.dmg, s.p.clone().addScaledVector(_d, -4)); if (P.shieldT > 0) hit = 'shield'; }
+      if (hit) this.fx.burst(_b, 10, 5, hit === 'shield' ? 'violet' : 'red', { life: 0.3, size: 0.1 }); else if (h) { _b.copy(s.p).addScaledVector(_d, h.t); this.fx.burst(_b, 7, 4, 'red', { life: 0.3, size: 0.09, dir: h.normal }); if (h.col?.barrel) this.damageBarrel(h.col.barrel, 8); }
       if (hit || h || s.l <= 0) this.shots.splice(i, 1); else s.p.addScaledVector(s.v, dt);
     }
   }
@@ -155,7 +168,7 @@ class Game {
   explode(p, r, dmg, src, col = 'fire') {
     this.fx.explosion(p, r, col); this.audio.explode(p, r / 4.5); const P = this.player; this.fx.addShake(clamp(0.75 - p.distanceTo(P.pos) / 26, 0, 0.7));
     const fall = (c) => { const d = p.distanceTo(c); return d > r ? 0 : 1 - 0.65 * (d / r); };
-    if (src !== 'enemy') for (const e of [...this.enemies]) { if (e.dead) continue; const c = e.center(V()), pad = e.type === 'boss' ? 1.2 : 0.4, k = fall(c.addScaledVector(_d.subVectors(p, c).normalize(), Math.min(pad, p.distanceTo(c)))); if (k > 0) this.damageEnemy(e, dmg * k * (e.type === 'boss' ? 0.75 : 1), false, V().subVectors(e.pos, p).setY(0).normalize(), 9 * k); }
+    if (src !== 'enemy') for (const e of [...this.enemies]) { if (e.dead || (e.type === 'target' && !e.out)) continue; const c = e.center(V()), pad = e.type === 'boss' ? 1.2 : 0.4, k = fall(c.addScaledVector(_d.subVectors(p, c).normalize(), Math.min(pad, p.distanceTo(c)))); if (k > 0) this.damageEnemy(e, dmg * k * (e.type === 'boss' ? 0.75 : 1), false, V().subVectors(e.pos, p).setY(0).normalize(), 9 * k); }
     const k = src === 'boom' ? 0 : fall(P.center(_a)); if (k > 0) P.hurt(Math.round(src === 'enemy' ? dmg : dmg * k * (src === 'player' ? 0.12 : 0.3)), p);
     for (const b of this.world.barrels) if (b.alive && Math.hypot(b.x - p.x, b.z - p.z) < r) this.damageBarrel(b, 99, 0.18);
   }
@@ -169,18 +182,23 @@ class Game {
   }
   damageBarrel(b, d, delay = 0.05) { if (!b.alive || b.hp <= 0) return; b.hp -= d; if (b.hp <= 0) this.fuses.push({ b, t: delay }); }
   damageEnemy(e, dmg, crit, dir, push = 1.6) {
-    if (e.dead) return; e.hp -= dmg; e.hurt(dir, dmg, crit); if (e.type !== 'boss') e.push.addScaledVector(dir, push).setY(0); const kill = e.hp <= 0; this.ui.hit(crit, kill); this.audio.hit(crit); if (!kill) return;
+    if (e.dead) return; if (e.type === 'target') { this.#broke(e, dir); return; } e.hp -= dmg; e.hurt(dir, dmg, crit); if (e.type !== 'boss') e.push.addScaledVector(dir, push).setY(0); const kill = e.hp <= 0; this.ui.hit(crit, kill); this.audio.hit(crit); if (!kill) return;
     e.dead = true; this.kills++; this.combo++; this.comboT = 4; const pts = Math.round(e.T.score * (1 + Math.min(this.combo - 1, 10) * 0.1) * (crit ? 1.25 : 1)); this.score += pts; this.audio.kill(); const P = this.player; if (P.leech && !P.dead && P.hp < P.maxHp) { const h = Math.min(P.leech, P.maxHp - P.hp); P.hp += h; this.ui.float('+' + Math.ceil(h), 'heal'); } this.ui.feed(`${NAMES[e.type]}${crit ? ' \u2022 aniq zarba' : ''}  +${pts}`);
     const c = e.center(); this.fx.explosion(c, e.type === 'boss' ? 6 : 1.5); this.fx.debris(c, e.type === 'boss' ? 40 : 5, 6, e.type === 'boss' ? 0.3 : 0.13); this.audio.explode(c, e.type === 'boss' ? 2 : 0.55); e.wreck(dir, 2.2 + Math.min(4, push * 0.6)); this.enemies.splice(this.enemies.indexOf(e), 1);
     if (e.type !== 'boss' && Math.random() < P.boom) this.booms.push({ p: c.clone(), t: 0.12 });
     if (e.type === 'boss') { this.booms.length = 0; this.fx.addShake(1); this.slow = 0.35; this.queue.length = 0; this.shots.length = this.strikes.length = this.waves.length = 0; for (const o of [...this.enemies]) { o.dead = true; this.fx.explosion(o.center(), 1.5); o.wreck(_d.set(rand(-1, 1), 0, rand(-1, 1)), 3); } this.enemies.length = 0; this.ended = 'win'; this.endT = 1.3; this.player.invuln = 99; return; }
-    const need = this.player.hp < this.player.maxHp * 0.4; if (this.pickups.filter((x) => x.temp).length < 4 && Math.random() < (need ? 0.28 : 0.18)) this.addPickup(clamp(e.pos.x, -28, 28), clamp(e.pos.z, -28, 28), need || (this.player.reserve > 90 && Math.random() < 0.5) ? 'hp' : 'ammo', true);
+    const need = this.player.hp < this.player.maxHp * 0.4; if (this.pickups.filter((x) => x.temp).length < 4 && Math.random() < (need ? 0.28 : 0.18)) this.addPickup(clamp(e.pos.x, -28, 28), clamp(e.pos.z, -28, 28), Math.random() < 0.14 ? 'shield' : need || (this.player.reserve > 90 && Math.random() < 0.5) ? 'hp' : 'ammo', true);
+  }
+  /** Shug'ullanish: nishon sindi */
+  #broke(e, dir) {
+    const c = e.center(V()), [, pts, txt] = this.range.hit(e, dir); this.enemies.splice(this.enemies.indexOf(e), 1); this.kills++; this.combo++; this.comboT = 4; const n = Math.round(pts * (1 + Math.min(this.combo - 1, 10) * 0.1)); this.score += n;
+    this.ui.hit(pts === 100, true); this.audio.smash(c); if (pts === 100) this.audio.kill(); this.fx.burst(c, 10, 4, 'spark', { life: 0.35, size: 0.1 }); this.ui.feed(`${txt ? txt + '  ' : 'Nishon  '}+${n}`);
   }
   #pickups(dt) {
     const P = this.player; for (let i = this.pickups.length - 1; i >= 0; i--) {
-      const q = this.pickups[i]; q.t += dt; if (!q.on) { if (q.t > 28) { q.on = true; q.mesh.visible = true; } continue; }
+      const q = this.pickups[i]; q.t += dt; if (!q.on) { if (q.t > (q.kind === 'shield' ? 45 : 28)) { q.on = true; q.mesh.visible = true; } continue; }
       q.mesh.position.set(q.x, q.y + 0.75 + Math.sin(this.time * 2.4 + q.x) * 0.09, q.z); q.mesh.rotation.y = this.time * 1.6; if (q.temp && q.t > q.life - 4) q.mesh.visible = Math.sin(q.t * 16) > -0.3;
-      const want = q.kind === 'hp' ? P.hp < P.maxHp : P.reserve < 270; if (want && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 1.15 && Math.abs(P.pos.y - q.y) < 1.6) { if (q.kind === 'hp') { this.ui.healed(Math.round(Math.min(35, P.maxHp - P.hp))); P.hp = Math.min(P.maxHp, P.hp + 35); } else P.reserve = Math.min(270, P.reserve + 60); this.audio.pickup(); this.ui.feed(q.kind === 'hp' ? '+35 jon' : `+${Math.floor(60 / P.W.cost)} o\u2018q`); this.fx.burst(q.mesh.position, 14, 3, q.kind === 'hp' ? 'green' : 'blue', { life: 0.5, size: 0.12, grav: -2 }); q.on = false; q.t = 0; q.mesh.visible = false; }
+      const want = q.kind === 'hp' ? P.hp < P.maxHp : q.kind === 'shield' ? P.shieldT <= 0 : P.reserve < 270; if (want && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 1.15 && Math.abs(P.pos.y - q.y) < 1.6) { if (q.kind === 'hp') { this.ui.healed(Math.round(Math.min(35, P.maxHp - P.hp))); P.hp = Math.min(P.maxHp, P.hp + 35); } else if (q.kind === 'shield') { P.shieldOn(); if (!this.shTip) { this.shTip = true; this.ui.toast('QALQON', `${P.shieldMax} soniya zarar tegmaydi`); } } else P.reserve = Math.min(270, P.reserve + 60); this.audio.pickup(); this.ui.feed(q.kind === 'hp' ? '+35 jon' : q.kind === 'shield' ? `Qalqon: ${P.shieldMax} soniya` : `+${Math.floor(60 / P.W.cost)} o\u2018q`); this.fx.burst(q.mesh.position, 14, 3, { hp: 'green', ammo: 'blue', shield: 'violet' }[q.kind], { life: 0.5, size: 0.12, grav: -2 }); q.on = false; q.t = 0; q.mesh.visible = false; }
       if (q.temp && (!q.on || q.t > q.life)) { this.scene.remove(q.mesh); this.pickups.splice(i, 1); }
     }
   }
@@ -192,7 +210,7 @@ class Game {
     const e = new Enemy(this, type, g.x + g.dz * o, g.z + g.dx * o, type === 'boss' ? 1 : 1 + (this.wave - 1) * 0.08); this.enemies.push(e); this.fx.burst(e.center(), 18, 4, 'red', { life: 0.5, size: 0.2, grav: 0 }); this.fx.ring(V(e.pos.x, 0.08, e.pos.z), type === 'boss' ? 5 : 1.8, 'red'); this.audio.tone({ dur: 0.3, f: 120, f2: 420, type: 'sawtooth', v: 0.1, pos: e.pos }); return e;
   }
   #waves(dt) {
-    if (this.ended || this.player.dead) return;
+    if (this.ended || this.player.dead || this.range) return;
     if (this.between) { if ((this.waveT -= dt) <= 0) { this.between = false; this.wave++; this.queue = Object.entries(WAVES[this.wave - 1]).flatMap(([t, n]) => Array(n).fill(t)).sort((a, b) => (b === 'boss') - (a === 'boss') || Math.random() - 0.5); this.spawnT = 0; this.audio.wave(); this.ui.toast(this.wave === 5 ? 'SO\u2018NGGI TO\u2018LQIN' : `${this.wave}-TO\u2018LQIN`, this.wave === 5 ? 'Boss keldi: ko\u2018k yadrosi va boshini nishonga oling' : `${this.queue.length} ta dushman`); } return; }
     if (this.queue.length && this.enemies.length < 6 + this.wave && (this.spawnT -= dt) <= 0) { this.spawn(this.queue.shift()); this.spawnT = rand(0.7, 1.5); }
     if (!this.queue.length && !this.enemies.length) { this.between = true; this.waveT = 99; this.shots.length = 0; this.score += this.wave * 250; this.ui.toast('TO\u2018LQIN TOZALANDI', `+${this.wave * 250} ochko`); this.upT = 1.8; }
@@ -207,7 +225,7 @@ class Game {
     const P = this.player; this.state = 'upgrade'; this.unlock(); const gun = WEAPONS[P.owned]; if (gun) P.owned++;
     this.scr.upgrades(this.drawUpgrades(), this.wave, gun, (u) => { if (this.state !== 'upgrade') return; u.f(P); P.dmgK *= 1.15; this.ups[u.id] = u.n + 1; P.reserve = Math.max(P.reserve, 150); P.hp = Math.min(P.maxHp, P.hp + 20); this.waveT = 3; this.audio.pickup(); this.resume(); if (gun) this.ui.toast('YANGI QUROL', `${gun.name}: ${gun.info}`); }); this.scr.show('upgrade');
   }
-  onPlayerDead() { this.ended = 'lose'; this.endT = 1.6; this.slow = 0.6; }
+  onPlayerDead() { this.ended = 'lose'; this.endT = 2.7; this.slow = 0.4; }
   #finish() {
     const win = this.ended === 'win', P = this.player; if (win) this.score += Math.round(P.hp * 10); const prev = this.best, record = this.score > prev, time = clock(this.playT); if (record) { this.best = this.score; this.bestInfo = { win, wave: this.wave, time }; store.set('best', this.best); store.set('bestInfo', this.bestInfo); }
     this.state = 'end'; this.scr.end(win, { score: this.score, prev, kills: this.kills, wave: this.wave, record, acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, time }); this.scr.show('end'); this.unlock(); win ? this.audio.win() : this.audio.lose();

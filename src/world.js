@@ -121,7 +121,7 @@ export class World {
       { x: 0, z: -28, dx: 0, dz: 1 }, { x: 0, z: 28, dx: 0, dz: -1 },
       { x: -28, z: 0, dx: 1, dz: 0 }, { x: 28, z: 0, dx: -1, dz: 0 },
     ];
-    this.pickupSpots = [[20, -21, 'hp'], [-21, 19, 'hp'], [-10, -24, 'ammo'], [10, 18, 'ammo'], [-26, -4, 'ammo'], [26, 5, 'hp']];
+    this.pickupSpots = [[0, -21, 'shield'], [-21, 1.5, 'shield'], [20, -21, 'hp'], [-21, 19, 'hp'], [-10, -24, 'ammo'], [10, 18, 'ammo'], [-26, -4, 'ammo'], [26, 5, 'hp']];
     this.#build();
     this.#sky();
     this.#lights();

@@ -21,9 +21,9 @@ export class Screens {
   constructor(g) {
     this.g = g; this.name = ''; this.safeT = 0; this.back = null;
     const on = (id, f) => { $(id).onclick = f; };
-    on('play', () => { g.gyro.ask(); g.start(); }); on('resume', () => { g.gyro.ask(); g.resume(); }); on('again', () => g.start()); on('tomenu', () => g.toMenu());
+    on('play', () => { g.gyro.ask(); g.start(); }); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => g.start()); on('tomenu', () => g.toMenu());
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
-    on('restart', () => this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start())); on('quit', () => this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu()));
+    on('restart', () => (g.range ? g.start('range') : this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start()))); on('quit', () => (g.range ? g.toMenu() : this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu())));
     on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
     $('full').hidden = !document.fullscreenEnabled; $('addHome').hidden = document.fullscreenEnabled || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
     document.querySelectorAll('[data-set]').forEach((i) => {
@@ -66,7 +66,8 @@ export class Screens {
   #best() { const b = this.g.best, i = this.g.bestInfo; $('best').textContent = b ? `Rekord: ${num(b)} ochko` + (i ? ` \u2022 ${i.win ? 'g\u2018alaba' : i.wave + '-to\u2018lqin'} \u2022 ${i.time}` : '') : 'Hali rekord yo\u2018q. Birinchisini o\u2018rnating.'; }
   #stats(box, rows) { box.replaceChildren(...rows.map(([k, v]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', k)); return d; })); }
   #run() {
-    const g = this.g; this.#stats($('pstats'), [['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
+    const g = this.g, P = g.player; if (g.range) { this.#stats($('pstats'), [['Aniqlik', P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) + '%' : '\u2013'], ['Ochko', num(g.score)], ['Singan nishon', g.range.broken], ['Vaqt', clock(g.playT)]]); $('pups').textContent = ''; return; }
+    this.#stats($('pstats'), [['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
     const u = g.upgradeList().filter((x) => x.n); $('pups').textContent = u.length ? 'Kuchaytirishlar: ' + u.map((x) => x.name + (x.n > 1 ? ` \u00d7${x.n}` : '')).join(', ') : '';
   }
   upgrades(list, wave, gun, cb) {

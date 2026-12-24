@@ -9,7 +9,7 @@ function glowTex() {
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
 }
-const COLORS = { fire: [2.6, 1.0, 0.25], spark: [2.6, 1.9, 0.9], blue: [0.4, 1.2, 2.8], red: [2.8, 0.4, 0.2], smoke: [0.09, 0.1, 0.13], haze: [0.026, 0.027, 0.032], dust: [0.0085, 0.0085, 0.0095], green: [0.4, 2.2, 0.8] };
+const COLORS = { fire: [2.6, 1.0, 0.25], spark: [2.6, 1.9, 0.9], blue: [0.4, 1.2, 2.8], red: [2.8, 0.4, 0.2], smoke: [0.09, 0.1, 0.13], haze: [0.026, 0.027, 0.032], dust: [0.0085, 0.0085, 0.0095], green: [0.4, 2.2, 0.8], violet: [1.3, 0.55, 2.8] };
 
 const _j = new THREE.Vector3();
 export class Effects {

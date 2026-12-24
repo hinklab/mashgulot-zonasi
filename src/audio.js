@@ -38,7 +38,22 @@ export class Sound {
   ready() { this.noise({ dur: 0.06, f: 2400, type: 'bandpass', q: 3, v: 0.5 }); this.tone({ dur: 0.09, f: 740, type: 'triangle', v: 0.17 }); this.tone({ at: 0.07, dur: 0.12, f: 1110, type: 'triangle', v: 0.17 }); }
   heart() { this.tone({ dur: 0.13, f: 68, f2: 42, v: 0.75 }); this.tone({ at: 0.2, dur: 0.15, f: 60, f2: 38, v: 0.55 }); }
   dry() { this.noise({ dur: 0.03, f: 3000, type: 'bandpass', v: 0.25 }); }
-  reload() { for (const [at, f] of [[0.18, 1800], [0.75, 1300], [1.0, 2600]]) { this.noise({ at, dur: 0.05, f, type: 'bandpass', q: 3, v: 0.4 }); this.tone({ at, dur: 0.04, f: f / 6, type: 'square', v: 0.05 }); } }
+  /** O'qlash: qurolni silkib eski o'qdonni tashlash, yangisini urib kiritish, zatvorni tortib qo'yib yuborish */
+  reload(T = 1.6) {
+    this.noise({ at: 0.02, dur: 0.1, f: 900, f2: 1900, type: 'bandpass', q: 1.2, v: 0.16 });
+    for (const [k, f, v, d] of [[0.16, 1900, 0.4, 0.05], [0.55, 1100, 0.62, 0.07], [0.7, 1700, 0.42, 0.06], [0.76, 2700, 0.55, 0.05]]) { this.noise({ at: k * T, dur: d, f, type: 'bandpass', q: 3, v }); this.tone({ at: k * T, dur: d, f: f / 7, f2: f / 12, type: 'square', v: v * 0.14 }); }
+  }
+  /** Qalqonga tekkan o'q */
+  shield(pos) { this.tone({ dur: 0.22, f: 1500, f2: 620, type: 'sine', v: 0.16, pos }); this.noise({ dur: 0.09, f: 3600, f2: 1400, type: 'bandpass', q: 5, v: 0.22, pos }); }
+  shieldOn() { [330, 495, 660, 990].forEach((f, i) => this.tone({ at: i * 0.05, dur: 0.3, f, type: 'sine', v: 0.14 })); }
+  shieldOff() { this.tone({ dur: 0.35, f: 620, f2: 180, type: 'sine', v: 0.15 }); }
+  /** Nishon ko'tarildi / sindi */
+  pop(pos) { this.noise({ dur: 0.07, f: 1200, f2: 2000, type: 'bandpass', q: 3, v: 0.14, pos }); }
+  smash(pos) { this.noise({ dur: 0.16, f: 5200, f2: 1600, type: 'bandpass', q: 1.2, v: 0.4, pos }); for (const at of [0.05, 0.11, 0.19]) this.noise({ at, dur: 0.04, f: 3000 + at * 9000, type: 'bandpass', q: 5, v: 0.16, pos }); }
+  cover() { this.noise({ dur: 0.14, f: 620, f2: 160, v: 0.34 }); this.noise({ at: 0.03, dur: 0.12, f: 1500, f2: 700, type: 'bandpass', q: 1, v: 0.12 }); }
+  crouch(on) { this.noise({ dur: 0.12, f: on ? 900 : 600, f2: on ? 400 : 1100, type: 'bandpass', q: 1, v: 0.13 }); }
+  /** Yiqilgan gavda (kuchli) yoki qo'ldan tushgan qurol (past k) */
+  fall(k) { if (k > 0.7) { this.noise({ dur: 0.22, f: 320, f2: 60, v: 0.75 }); this.tone({ dur: 0.18, f: 90, f2: 34, v: 0.6 }); } else for (const at of [0, 0.09]) this.noise({ at, dur: 0.06, f: 2100, f2: 1300, type: 'bandpass', q: 4, v: at ? 0.18 : 0.34 }); }
   hit(crit) { this.tone({ dur: 0.05, f: crit ? 1700 : 1050, f2: crit ? 1300 : 800, type: 'triangle', v: crit ? 0.22 : 0.12 }); }
   impact(pos) { this.noise({ dur: 0.05, f: 2600, type: 'bandpass', q: 2, v: 0.1, pos }); }
   kill() { this.tone({ dur: 0.08, f: 620, type: 'triangle', v: 0.17 }); this.tone({ at: 0.06, dur: 0.12, f: 930, type: 'triangle', v: 0.17 }); }

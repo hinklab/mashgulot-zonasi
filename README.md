@@ -22,5 +22,8 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/gyro.js | Giroskop: telefonni burib nishonga olish |
 | src/ui.js | Jang paytidagi ko'rsatkichlar |
 | src/screens.js | Menyu, sozlamalar, pauza, kuchaytirish, natija |
+| src/cover.js | Pana topish, ortiga berkinish va mo'ralab otish |
+| src/shield.js | Vaqtinchalik qalqon pufagi |
+| src/range.js | Shug'ullanish zonasi: nishonlar va relslar |
 | src/effects.js, audio.js | Effektlar, ovoz |
 | sim.js | Sinov boti (yig'maga kirmaydi) |

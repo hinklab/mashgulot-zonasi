@@ -1,6 +1,7 @@
 import { clamp } from './util.js';
 const $ = (id) => document.getElementById(id), body = document.body;
-const PRESS = { jump: 'jumpPressed', roll: 'rollPressed', reload: 'reloadPressed', spear: 'spearPressed' };        // qolganlari #down ichida
+const PRESS = { jump: 'jumpPressed', roll: 'rollPressed', reload: 'reloadPressed', spear: 'spearPressed', cover: 'coverPressed' };        // qolganlari #down ichida
+const DUCK = 'M12 4v10M6.5 8.5L12 14l5.5-5.5M5 19.5h14', COVER = 'M3.5 20V7H12v13zM3.5 11.3H12M3.5 15.7H12M7.7 7v4.3M6 11.3v4.4M9.7 15.7V20M17.5 11.5a1.8 1.8 0 1 0 0-3.6a1.8 1.8 0 0 0 0 3.6zM15 20v-3.5a2.5 2.5 0 0 1 5 0V20';
 const LOOK = 2.4;            // barmoq sichqonchaga qaraganda qisqaroq yo'l bosadi
 
 /** Telefon boshqaruvi: chapda joystik, o'ngda kamera va tugmalar */
@@ -50,6 +51,8 @@ export class Touch {
   /** Nayzalar soni va qayta o'qlash holati */
   update(p) {
     if (!this.on) return; const u = this.g.ui; u.text('tSpN', p.spears); u.set('tSpear', p.spears > 0, (e, v) => e.classList.toggle('empty', !v));
+    // Bitta tugma: pana yonida "berkinish", boshqa joyda "o'tirish"
+    u.set('tDuck', p.cover ? 'in' : p.crouch ? 'low' : p.near ? 'near' : '', (e, v) => { e.classList.toggle('on', v === 'in' || v === 'low'); e.classList.toggle('near', v === 'near'); e.querySelector('path').setAttribute('d', v === 'near' || v === 'in' ? COVER : DUCK); e.setAttribute('aria-label', { in: 'Panadan chiqish', low: 'Turish', near: 'Panaga berkinish' }[v] || 'O\u2018tirish'); });
     u.set('tReload', p.reloadT >= 0 ? 'busy' : p.mag <= p.magSize * 0.34 && p.spare ? 'need' : '', (e, v) => { e.classList.toggle('busy', v === 'busy'); e.classList.toggle('need', v === 'need'); });
   }
 }

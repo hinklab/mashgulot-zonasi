@@ -18,8 +18,8 @@
   <svg id="hit" viewBox="0 0 40 40"><path d="M6 6l8 8M34 6l-8 8M6 34l8-8M34 34l-8-8"/></svg>
   <div id="boss" hidden><span>MEXANIK BOSS</span><div class="bar"><div id="bossB"></div></div></div>
   <div class="tl"><div id="radar"><canvas id="map" width="180" height="180"></canvas><svg viewBox="0 0 180 180" aria-hidden="true"><path d="M90 81l6 16l-6-4l-6 4z"/></svg></div></div>
-  <div class="tr"><div class="row"><span>To‘lqin</span><b id="wave">–</b></div><div class="row"><span>Dushman</span><b id="left">0</b></div><div class="row big"><span>Ochko</span><b id="score">0</b></div><em id="combo"></em><div id="feed"></div></div>
-  <div class="bl"><div class="hp" id="hpBox"><span id="hpW"></span><div class="hpr"><b id="hpN">100</b><div id="floats"></div></div><div class="bar"><div id="hpG"></div><div id="hpB"></div></div></div></div>
+  <div class="tr"><div class="row"><span id="waveL">To‘lqin</span><b id="wave">–</b></div><div class="row"><span id="leftL">Dushman</span><b id="left">0</b></div><div class="row big"><span>Ochko</span><b id="score">0</b></div><em id="combo"></em><div id="feed"></div></div>
+  <div class="bl"><div id="shield" hidden><span>Qalqon</span><b id="shN"></b><div class="bar"><div id="shB"></div></div></div><div class="hp" id="hpBox"><span id="hpW"></span><div class="hpr"><b id="hpN">100</b><div id="floats"></div></div><div class="bar"><div id="hpG"></div><div id="hpB"></div></div></div></div>
   <div class="br"><div class="sp"><div id="sps"></div><span>Q</span></div><div id="ammo"><div id="guns"></div><b id="mag">30</b><span id="res">150</span><div class="bar"><div id="rlB"></div></div></div></div>
   <div id="toast"></div>
 </div>
@@ -32,6 +32,7 @@
   <div id="tRoll" class="tb" data-b="roll" role="button" aria-label="Dumalab qochish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 12h.01"/></svg></div>
   <div id="tSpear" class="tb" data-b="spear" role="button" aria-label="Portlovchi nayza"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L17 7M13 5l6-1-1 6zM5 15v4h4"/></svg><b id="tSpN">2</b></div>
   <div id="tReload" class="tb" data-b="reload" role="button" aria-label="Qayta o‘qlash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4"/></svg></div>
+  <div id="tDuck" class="tb" data-b="cover" role="button" aria-label="O‘tirish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M6.5 8.5L12 14l5.5-5.5M5 19.5h14"/></svg></div>
   <div id="tGun" class="tb" data-b="gun" role="button" aria-label="Qurolni almashtirish" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></div>
   <div id="tPause" class="tb" data-b="pause" role="button" aria-label="Pauza"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></div>
 </div>
@@ -45,7 +46,7 @@
   <div class="panel">
     <h1 id="menuT">Mashğulot <br>Zonasi</h1>
     <p class="lead">Tashlandiq zavodni robotlardan tozalang. 5 ta to‘lqin, oxirida boss.</p>
-    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="mset">Sozlamalar</button></div>
+    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="train">Shug‘ullanish</button><button id="mset">Sozlamalar</button></div>
     <p id="best"></p>
     <p id="addHome" class="warn tk" hidden>To‘liq ekran uchun: Ulashish → Bosh ekranga qo‘shish.</p>
     <dl id="keys" class="kb">
@@ -55,19 +56,20 @@
       <div><dt><kbd>O‘ng tugma</kbd></dt><dd>Aniq nishon</dd></div>
       <div><dt><kbd>Space</kbd></dt><dd>Sakrash, oshib o‘tish</dd></div>
       <div><dt><kbd>C</kbd></dt><dd>Dumalash, sirpanish</dd></div>
+      <div><dt><kbd>Ctrl</kbd><kbd>X</kbd></dt><dd>O‘tirish, panaga berkinish</dd></div>
       <div><dt><kbd>Q</kbd></dt><dd>Portlovchi nayza</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Qayta o‘qlash</dd></div>
       <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Qurol tanlash</dd></div>
       <div><dt><kbd>Esc</kbd><kbd>P</kbd></dt><dd>Pauza</dd></div>
     </dl>
     <dl id="keysT" class="tk">
-      <div><dt><kbd>Chap tomon</kbd></dt><dd>Yurish</dd></div>
-      <div><dt><kbd>Oxirigacha</kbd></dt><dd>Yugurish</dd></div>
+      <div><dt><kbd>Chap tomon</kbd></dt><dd>Yurish, yugurish</dd></div>
       <div><dt><kbd>O‘ng tomon</kbd></dt><dd>Kamera</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11z"/></svg></kbd></dt><dd>Otish</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M12 9.5v5M9.5 12h5"/></svg></kbd></dt><dd>Aniq nishon</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M6.5 9.5L12 4l5.5 5.5M5 20h14"/></svg></kbd></dt><dd>Sakrash, oshib o‘tish</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 7v5h5M12 12h.01"/></svg></kbd></dt><dd>Dumalash, sirpanish</dd></div>
+      <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M6.5 8.5L12 14l5.5-5.5M5 19.5h14"/></svg></kbd></dt><dd>O‘tirish, berkinish</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L17 7M13 5l6-1-1 6zM5 15v4h4"/></svg></kbd></dt><dd>Portlovchi nayza</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4"/></svg></kbd></dt><dd>Qayta o‘qlash</dd></div>
       <div><dt><kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5h12l1-1.5h3v1.5h4V12h-7l-1 2h-2.5l-1 4.5H8L9 14H6l-4 2z"/></svg></kbd></dt><dd>Qurolni almashtirish</dd></div>

@@ -1,7 +1,7 @@
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 const $ = (id) => document.getElementById(id);
-const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#ff2a1a' };
+const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#ff2a1a', target: '#ffd0a8' }, DOT = { hp: '#5dffa0', ammo: '#6cb8ff', shield: '#c78bff' };
 
 export class UI {
   constructor(g) {
@@ -18,7 +18,7 @@ export class UI {
     const x = this.map, g = this.g, p = g.player, S = 180, k = 3.4; x.clearRect(0, 0, S, S); x.save(); x.fillStyle = '#0b1120'; x.fillRect(0, 0, S, S);
     x.translate(90, 90); x.translate(-p.pos.x * k, -p.pos.z * k); x.drawImage(this.base, -30 * k, -30 * k, 60 * k, 60 * k);
     const dot = (o, c, r) => { x.fillStyle = c; x.beginPath(); x.arc(o.x * k, o.z * k, r, 0, 7); x.fill(); };
-    for (const b of g.world.barrels) if (b.alive) dot(b, '#c0452a', 1.8); for (const q of g.pickups) if (q.on) dot(q, q.kind === 'hp' ? '#5dffa0' : '#6cb8ff', 3.2); for (const e of g.enemies) dot(e.pos, COL[e.type], e.type === 'boss' ? 7 : 3.6); x.restore();
+    for (const b of g.world.barrels) if (b.alive) dot(b, '#c0452a', 1.8); for (const q of g.pickups) if (q.on) dot(q, DOT[q.kind], q.kind === 'shield' ? 4 : 3.2); for (const e of g.enemies) if (e.type !== 'target' || e.out) dot(e.pos, COL[e.type], e.type === 'boss' ? 7 : 3.6); x.restore();
   }
   hit(crit, kill) { this.hitT = 0.14; const h = $('hit'); h.setAttribute('class', kill ? 'kill' : crit ? 'crit' : ''); }
   /** Anime tezlik chiziqlari: markazga yo'nalgan, faqat ekran chetida */
@@ -40,7 +40,7 @@ export class UI {
     this.set('arcs', (rl ? 'rl ' : '') + (low ? 'low ' : '') + (k < 0.3 ? 'hurt' : ''), (e, v) => e.setAttribute('class', v));
     this.hpShow = Math.max(0, (this.hpShow || 0) - dt); this.set('arcH', k < 0.5 || this.hpShow > 0 ? 1 : 0, (e, v) => (e.style.opacity = v)); this.set('arcHB', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v)); this.set('arcHG', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v));
     this.set('ring', rl ? Math.round(p.reloadT * 100) : 0, (e, v) => { e.style.strokeDashoffset = 100 - v; }); this.set('crossW', rl, (e, v) => (e.style.opacity = v ? 0 : 1));
-    const txt = p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.spare ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : '';
+    const txt = p.dead || rl ? '' : end ? 'O\u2018q tugadi' : m <= 0.2 && p.spare ? (this.g.touch.on ? 'Qayta o\u2018qlang' : 'R \u2022 qayta o\u2018qlash') : p.near && !p.crouch && !this.g.touch.on ? 'Ctrl \u2022 panaga berkinish' : '';
     this.text('prompt', txt); this.set('promptC', end ? 'warn' : '', (e, v) => (e.className = v)); this.text('hpW', k < 0.3 && !p.dead ? 'Jon kam' : '');
   }
   /** Qurollar ro'yxati (kompyuter) va almashtirish tugmasi (telefon) */
@@ -56,12 +56,13 @@ export class UI {
   update(dt) {
     const g = this.g, p = g.player;
     this.text('hpN', Math.ceil(p.hp)); this.set('hpB', Math.round((p.hp / p.maxHp) * 100), (e, v) => { e.style.transform = $('hpG').style.transform = `scaleX(${v / 100})`; e.parentNode.parentNode.classList.toggle('low', v < 30); });
-    this.text('mag', p.mag); this.text('res', p.spare); this.#guns(p); this.set('ammo', p.reloadT >= 0 ? 'rl' : p.mag <= p.magSize * 0.34 ? 'low' : '', (e, v) => (e.className = v)); this.set('rlB', p.reloadT >= 0 ? Math.round(p.reloadT * 50) : 0, (e, v) => (e.style.transform = `scaleX(${v / 50})`));
+    const sh = p.shieldT > 0; this.set('shield', !sh ? 0 : p.shieldT < 1.8 ? 2 : 1, (e, v) => { e.hidden = !v; e.className = v === 2 ? 'end' : ''; }); if (sh) { this.text('shN', Math.ceil(p.shieldT)); this.set('shB', Math.round((p.shieldT / p.shieldMax) * 100), (e, v) => (e.style.transform = `scaleX(${v / 100})`)); }
+    this.text('mag', p.mag); this.text('res', g.range ? '\u221e' : p.spare); this.#guns(p); this.set('ammo', p.reloadT >= 0 ? 'rl' : p.mag <= p.magSize * 0.34 ? 'low' : '', (e, v) => (e.className = v)); this.set('rlB', p.reloadT >= 0 ? Math.round(p.reloadT * 50) : 0, (e, v) => (e.style.transform = `scaleX(${v / 50})`));
     this.set('sps', p.spearMax, (e, n) => { e.replaceChildren(...Array.from({ length: n }, () => document.createElement('i'))); this.cache.spv = null; });
     const sv = p.spears + '|' + Math.round(p.spearCd * 25) * 4; if (this.cache.spv !== sv) { this.cache.spv = sv; [...$('sps').children].forEach((e, i) => e.style.setProperty('--v', (i < p.spears ? 100 : i === p.spears ? Math.round(p.spearCd * 25) * 4 : 0) + '%')); }
-    this.text('score', g.score.toLocaleString('ru')); this.text('wave', g.wave ? `${g.wave}/5` : '\u2013'); this.text('left', g.remaining()); this.text('combo', g.combo > 1 ? `x${g.combo} seriya` : '');
+    this.text('score', g.score.toLocaleString('ru')); this.text('waveL', g.range ? 'Aniqlik' : 'To\u2018lqin'); this.text('leftL', g.range ? 'Singan' : 'Dushman'); this.text('wave', g.range ? (p.shotsFired ? Math.round((p.shotsHit / p.shotsFired) * 100) + '%' : '\u2013') : g.wave ? `${g.wave}/5` : '\u2013'); this.text('left', g.range ? g.range.broken : g.remaining()); this.text('combo', g.combo > 1 ? `x${g.combo} seriya` : '');
     const boss = g.enemies.find((e) => e.type === 'boss'); this.set('boss', !!boss, (e, v) => (e.hidden = !v)); if (boss) this.set('bossB', Math.round((boss.hp / boss.maxHp) * 200), (e, v) => (e.style.transform = `scaleX(${v / 200})`));
-    this.#speed(dt, p.rush * (1 - p.zoom)); this.#combatHud(dt, p); this.hitT -= dt; this.set('hit', this.hitT > 0, (e, v) => (e.style.opacity = v ? 1 : 0)); const gap = Math.round(5 + p.bloom * 12 + (p.aiming ? -2 : 3) + Math.min(6, Math.hypot(p.vel.x, p.vel.z))); this.set('cross', gap, (e, v) => e.style.setProperty('--g', v + 'px'));
+    this.#speed(dt, p.rush * (1 - p.zoom)); this.#combatHud(dt, p); this.hitT -= dt; this.set('hit', this.hitT > 0, (e, v) => (e.style.opacity = v ? 1 : 0)); const gap = Math.round(5 + p.bloom * 12 + (p.aiming ? -2 : 3) + (p.steady < 1 ? -4 : Math.min(6, Math.hypot(p.vel.x, p.vel.z)))); this.set('cross', gap, (e, v) => e.style.setProperty('--g', v + 'px'));
     this.vig = Math.max(0, (this.vig || 0) - dt * 1.3); const low = p.hp / p.maxHp < 0.3 ? 0.42 + Math.sin(performance.now() / 480) * 0.08 : 0; this.set('vig', Math.round(Math.max(this.vig, low) * 25), (e, v) => (e.style.opacity = v / 25));
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if ((this.mapT -= dt) < 0) { this.mapT = 0.05; this.#drawMap(); }
     // Oldinga yo'nalish yuqorida: tayyor rasm har kadrda faqat aylantiriladi, qayta chizilmaydi

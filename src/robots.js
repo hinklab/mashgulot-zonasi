@@ -233,13 +233,13 @@ const MODELS = {
 export function buildVisual(type, low) {
   const M = materials(low), m = MODELS[type](M); m.M = M; m.mats = Object.values(M); m.type = type;
   if (low) {        // telefonda butun robot bitta chizishda
-    const big = type === 'boss', fly = type === 'drone', b = batch(m.root, { key: type, robot: true, r: big ? 4.6 : fly ? 1.3 : 1.7, cy: big ? 2.4 : fly ? 0 : 0.9 }), u = b.material.userData.u; m.mats = [b.material]; u.uCut.value.set(fly ? -0.6 : 0, big ? 5.8 : fly ? 1.3 : 2.4); m.cut = u.uCut.value; m.cut0 = m.cut.x;
+    const big = type === 'boss', fly = type === 'drone', b = batch(m.root, { key: type, robot: true, r: big ? 4.6 : fly ? 1.3 : 1.7, cy: big ? 2.4 : fly ? 0 : 0.9 }), u = b.material.userData.u; m.mats = [b.material]; u.uCut.value.set(fly ? -0.6 : 0, big ? 5.8 : fly ? 1.3 : 2.4); m.cut = u.uCut.value; m.cut0 = m.cut.x; m.outline = b.userData.outline;
     M.EYE.color = u.uEye.value.setRGB(1.35, 0.05, 0.016); M.CORE.color = u.uCore.value.setRGB(0.03, 0.34, 1.7);
   }
   m.eye = M.EYE.color.clone(); m.core = M.CORE.color.clone();
   // Har qismning boshlang'ich holati: parchalangandan keyin qayta yig'ish uchun
   m.parts = [m.body, m.head, m.gat, ...m.arms, ...(m.rot || []), ...(m.legs || []).flatMap((l) => [l.upper, l.lower, l.end])].filter(Boolean); m.base = m.parts.map((o) => [o, o.parent, o.position.clone(), o.quaternion.clone()]); return m;
 }
-export function restore(m) { for (const [o, p, pos, q] of m.base) { p.add(o); o.position.copy(pos); o.quaternion.copy(q); o.visible = true; } m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); setLook(m, 0, 0, 1); }
+export function restore(m) { if (m.outline) m.outline.visible = true; for (const [o, p, pos, q] of m.base) { p.add(o); o.position.copy(pos); o.quaternion.copy(q); o.visible = true; } m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); setLook(m, 0, 0, 1); }
 /** dis - erish (1 = ko'rinmaydi), heat - qizish, glow - ko'z yorqinligi */
 export function setLook(m, dis, heat, glow) { if (m.cut) m.cut.x = m.root.position.y + m.cut0; for (const x of m.mats) { x.userData.u.uDis.value = dis; x.userData.u.uHeat.value = heat; } m.M.EYE.color.copy(m.eye).multiplyScalar(glow); }
