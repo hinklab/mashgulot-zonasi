@@ -34,13 +34,15 @@ function normalFrom(H, s, k) {
  * draw(g, h, s): g - rang, h - balandlik (kulrang, 128 = tekis). grain - mayda g'adir-budurlik kuchi.
  * Qaytaradi: { map, normalMap }
  */
-export function surface(size, draw, { k = 5, grain = 0.05, tone = 0.12, seed = 3 } = {}) {
+export function surface(size, draw, { k = 5, grain = 0.05, tone = 0.12, seed = 3 } = {}, lite = false) {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; }, a = mk(), b = mk(), g = a.getContext('2d'), h = b.getContext('2d', { willReadFrequently: true });
   h.fillStyle = '#808080'; h.fillRect(0, 0, size, size); draw(g, h, size);
   const N = fbm(size, seed, 16, 5), I = g.getImageData(0, 0, size, size), D = I.data, Q = h.getImageData(0, 0, size, size).data, H = new Float32Array(size * size);
   for (let i = 0; i < H.length; i++) { const n = N[i] - 0.5, m = 1 + n * tone * 2; D[i * 4] *= m; D[i * 4 + 1] *= m; D[i * 4 + 2] *= m; H[i] = Q[i * 4] / 255 + n * grain; }
+  // Telefonda alohida normal xarita yo'q: bo'rtma yorug'i rasmning o'ziga tushiriladi
+  if (lite) for (let y = 0, w = size - 1; y < size; y++) for (let x = 0; x < size; x++) { const i = y * size + x, v = clamp(1 + ((H[y * size + ((x + 1) & w)] - H[y * size + ((x - 1) & w)]) * 0.5 + (H[((y + 1) & w) * size + x] - H[((y - 1) & w) * size + x]) * 0.8) * k * 0.4, 0.45, 1.7); D[i * 4] *= v; D[i * 4 + 1] *= v; D[i * 4 + 2] *= v; }
   g.putImageData(I, 0, 0);
-  const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+  const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 2 : 8; return t; }; if (lite) return { map: tex(a, true) };
   return { map: tex(a, true), normalMap: tex(normalFrom(H, size, k), false) };
 }
 

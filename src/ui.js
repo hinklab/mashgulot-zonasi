@@ -25,7 +25,7 @@ export class UI {
   hit(crit, kill) { this.hitT = 0.14; const h = $('hit'); h.setAttribute('class', kill ? 'kill' : crit ? 'crit' : ''); }
   /** Anime tezlik chiziqlari: markazga yo'nalgan, faqat ekran chetida */
   #speed(dt, k) {
-    if (!this.g.settings.motion) k = 0; this.set('speed', k > 0.06, (e, v) => (e.style.display = v ? 'block' : 'none')); if (k <= 0.06 || (this.spT -= dt) > 0) return; this.spT = 0.045;
+    if (!this.g.settings.motion || this.g.low) k = 0; this.set('speed', k > 0.06, (e, v) => (e.style.display = v ? 'block' : 'none')); if (k <= 0.06 || (this.spT -= dt) > 0) return; this.spT = 0.045;
     const x = this.sp, W = 640, H = 360; x.clearRect(0, 0, W, H); x.fillStyle = '#e6f1ff'; const n = Math.round(4 + k * 16);
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, w = 0.004 + Math.random() * 0.009 * k, r = 0.88 + Math.random() * 0.35 - k * 0.1, c = Math.cos(a), s = Math.sin(a); x.globalAlpha = k * (0.06 + Math.random() * 0.16); x.beginPath(); x.moveTo(320 + c * 320 * r, 180 + s * 180 * r); x.lineTo(320 + Math.cos(a - w) * 480, 180 + Math.sin(a - w) * 270); x.lineTo(320 + Math.cos(a + w) * 480, 180 + Math.sin(a + w) * 270); x.fill(); }
   }
@@ -65,6 +65,6 @@ export class UI {
     const boss = g.enemies.find((e) => e.type === 'boss'); this.set('boss', !!boss, (e, v) => (e.hidden = !v)); if (boss) this.set('bossB', Math.round((boss.hp / boss.maxHp) * 200), (e, v) => (e.style.transform = `scaleX(${v / 200})`));
     this.#speed(dt, p.rush * (1 - p.zoom)); this.#combatHud(dt, p); this.hitT -= dt; this.set('hit', this.hitT > 0, (e, v) => (e.style.opacity = v ? 1 : 0)); const gap = Math.round(5 + p.bloom * 12 + (p.aiming ? -2 : 3) + Math.min(6, Math.hypot(p.vel.x, p.vel.z))); this.set('cross', gap, (e, v) => e.style.setProperty('--g', v + 'px'));
     this.vig = Math.max(0, (this.vig || 0) - dt * 1.3); const low = p.hp / p.maxHp < 0.3 ? 0.42 + Math.sin(performance.now() / 480) * 0.08 : 0; this.set('vig', Math.round(Math.max(this.vig, low) * 25), (e, v) => (e.style.opacity = v / 25));
-    if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if ((this.mapT -= dt) < 0) { this.mapT = 0.05; this.#drawMap(); }
+    if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if ((this.mapT -= dt) < 0) { this.mapT = this.g.low ? 0.1 : 0.05; this.#drawMap(); }
   }
 }

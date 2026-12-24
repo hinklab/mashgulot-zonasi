@@ -87,3 +87,4 @@ html, body { overscroll-behavior: none; } body { -webkit-user-select: none; -web
 }
 @media (max-height: 480px) and (max-width: 640px) and (orientation: landscape) { .duo .col:first-child { flex-basis: 170px; } .duo .side { flex: 1; min-width: 0; } .side .stats { grid-template-columns: 1fr 1fr; } .duo dl { grid-template-columns: 1fr; } .duo button { padding: 8px 10px; } }
 @media (prefers-reduced-motion: reduce) { #toast, button, .check input, .check input::before { transition: none; } .center > *, .card, #turn svg { animation: none; } }
+.touch #arcs { filter: none; }

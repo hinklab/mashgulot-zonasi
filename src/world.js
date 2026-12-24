@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Builder, cyl, sph, torus, rbox, tube, V, seeded, canvasTex, clamp } from './util.js';
-import { surface, worldMat, groundMat, dataTex, fbm, noiseTex } from './shade.js';
+import { surface as surf, worldMat as wmat, groundMat, dataTex, fbm, noiseTex } from './shade.js';
 import { buildSky, buildMotes, MOON } from './sky.js';
+import { bakeLamps, buildHalos, liteGround, mergeStatic, single, solo } from './lite.js';
 
 export const HALF = 30;           // xarita: -30..30
 const N = HALF * 2;               // 1 metrli katakchalar
@@ -43,19 +44,20 @@ function decalTex() {
 }
 
 /** Yerdagi soya, nam joylar va darvoza shu'lasi: 256x256, butun maydon uchun */
-function groundTex(colliders, gates) {
+function groundTex(colliders, gates, low) {
   const S = 256, H = new Float32Array(S * S), at = (v) => Math.round(((v + 32) / 64) * S);
   for (const c of colliders) { if (c.y0 > 1 || c.barrel) continue; const v = clamp((c.y1 - c.y0) / 1.3, 0.25, 1); for (let j = Math.max(0, at(c.z0)); j < Math.min(S, at(c.z1)); j++) for (let i = Math.max(0, at(c.x0)); i < Math.min(S, at(c.x1)); i++) H[j * S + i] = Math.max(H[j * S + i], v); }
   const blur = (src, r) => { let a = src; for (let p = 0; p < 2; p++) for (const d of [1, S]) { const o = new Float32Array(S * S), W = d === 1 ? S : 1; for (let q = 0; q < S; q++) { let sum = 0; for (let i = -r; i <= r; i++) sum += a[q * W + clamp(i, 0, S - 1) * d]; for (let i = 0; i < S; i++) { o[q * W + i * d] = sum / (2 * r + 1); sum += a[q * W + Math.min(S - 1, i + r + 1) * d] - a[q * W + Math.max(0, i - r) * d]; } } a = o; } return a; };
-  const near = blur(H, 2), far = blur(H, 7), wet = fbm(S, 91, 9, 4);
+  const near = blur(H, 2), far = blur(H, 7), wet = fbm(S, 91, 9, 4), big = low ? fbm(S, 11, 14, 4) : null;
   return dataTex(S, (i, x, y) => {
     const X = (x / S) * 64 - 32, Z = (y / S) * 64 - 32; let red = 0; for (const g of gates) red = Math.max(red, 1 - Math.hypot((X - g.x) * (g.dx ? 1 : 0.8), (Z - g.z) * (g.dz ? 1 : 0.8)) / 7.5);
-    return [clamp(1 - near[i] * 0.85 - far[i] * 0.55, 0.16, 1), wet[i], Math.max(0, red), 1];
+    return [clamp(1 - near[i] * 0.85 - far[i] * 0.55, 0.16, 1) * (big ? 0.5 + 0.5 * big[i] : 1), wet[i], Math.max(0, red), 1];
   }, false);
 }
 
 function makeMaterials(low) {
   const rnd = seeded(77), SZ = low ? 512 : 1024;
+  const surface = (s, f, o) => surf(s, f, o, low), worldMat = low ? (o) => new THREE.MeshStandardMaterial({ ...o, normalScale: undefined }) : wmat;
   const floor = surface(SZ, (g, h, s) => {
     const u = s / 1024, c = s / 2; g.fillStyle = '#4c525d'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const v = [0, 9, -8, 4][i * 2 + j]; g.fillStyle = `rgb(${78 + v},${84 + v},${95 + v})`; g.fillRect(i * c, j * c, c, c); bevel(g, h, i * c, j * c, c, c, { up: 150, b: 6, line: 'rgba(6,8,14,.9)' }); }
@@ -95,7 +97,7 @@ function makeMaterials(low) {
     crateB: W(crate, { color: 0xc28350, roughness: 0.55, metalness: 0.5 }), crateS: W(crate, { color: 0x8390a3, roughness: 0.5, metalness: 0.6 }), dark: worldMat({ color: 0x282e3b, roughness: 0.55, metalness: 0.55 }), hazard: W(hazard, { roughness: 0.68 }, 0.6), barrel: worldMat({ color: 0xb0331d, roughness: 0.4, metalness: 0.45 }),
     cBlue: cont(0x4a7ed0), cRust: cont(0xcf6a38), cTeal: cont(0x429ea6), cGray: cont(0x9aa5b6),
     white: dec(0xd7dce6), yellow: dec(0xd9a640), sil: new THREE.MeshBasicMaterial({ color: 0x111a30, fog: false }), city: new THREE.MeshBasicMaterial({ map: win, color: 0xb4bed4, fog: false }),
-    blue: glow(0.1, 0.75, 2.6), warm: glow(5, 2.7, 1.05), red: glow(3.6, 0.36, 0.16),
+    blue: low ? glow(0.02, 0.22, 1.25) : glow(0.1, 0.75, 2.6), warm: low ? glow(1.7, 0.75, 0.2) : glow(5, 2.7, 1.05), red: low ? glow(1.15, 0.028, 0.01) : glow(3.6, 0.36, 0.16),
   };
 }
 
@@ -196,9 +198,9 @@ export class World {
       fragmentShader: 'varying vec2 u;varying float f;uniform float t;uniform sampler2D n;void main(){float a=texture2D(n,vec2(u.x*2.,u.y*.9-t*.16)).r,b=texture2D(n,vec2(u.x*3.+a*.35,u.y*1.7-t*.34)).g;float v=smoothstep(.3,.8,a*.6+b*.5);vec3 c=mix(vec3(.015,.12,.42),vec3(.22,1.05,2.5),v)+vec3(1.4,2.2,3.)*pow(v,4.)*.75;c*=.3+.9*pow(clamp(f,0.,1.),1.3);c*=.75+.25*smoothstep(0.,.12,u.y)*smoothstep(1.,.88,u.y);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     this.core = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 4.6, 32, 1, true), E); this.core.position.y = 3.8; this.scene.add(this.core);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4.5, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0x9cc8ff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.2, depthWrite: false })); glass.position.y = 3.8; this.scene.add(glass);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4.5, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0x9cc8ff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.2, depthWrite: false })); glass.position.y = 3.8; if (!this.low) this.scene.add(glass);
     this.coreRings = [2.6, 3.8, 5].map((y) => {
-      const r = new THREE.Mesh(torus(1.36, 0.075), M.bronze); r.rotation.x = Math.PI / 2; r.position.y = y; this.scene.add(r); return r;
+      const r = new THREE.Mesh(torus(1.36, 0.075), M.bronze); if (this.low) single(r); r.rotation.x = Math.PI / 2; r.position.y = y; this.scene.add(r); return r;
     });
 
     // Baland platformalar + zinalar
@@ -276,9 +278,10 @@ export class World {
     }
     for (const [x, z, r] of [[-58, -40, 0.6], [62, 30, 2.4]]) { const c = Math.cos(r), q = Math.sin(r), o = (u, y, w, hh, d) => deco(M.sil, new THREE.BoxGeometry(w, hh, d), { p: [x + u * c, y, z - u * q], r: [0, r, 0] }); o(0, 13, 1.5, 26, 1.5); o(6, 26, 34, 1.1, 1.1); o(-9, 24.6, 3, 2.6, 2); o(0, 29, 0.8, 6, 0.8); o(17, 20, 0.16, 12, 0.16); deco(M.red, sph(0.3, 8, 6), { p: [x, 32.3, z] }); }          // kranlar
     this.static = b.build(); this.scene.add(this.static); this.static.children.forEach((m) => { if ([M.white, M.yellow, M.sil, M.city, M.blue, M.red, M.warm].includes(m.material)) m.castShadow = false; });
-    const F = M.floorTex, fm = new THREE.Mesh(this.floorGeo, groundMat({ ...F, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.8, metalness: 0.05 }, groundTex(this.colliders, this.gates))); fm.receiveShadow = true; this.scene.add(fm);
+    if (this.low) { this.scene.remove(this.static); this.static = mergeStatic(this.static); this.scene.add(this.static); }
+    const F = M.floorTex, gt = groundTex(this.colliders, this.gates, this.low), fm = new THREE.Mesh(this.floorGeo, this.low ? liteGround(F.map, gt) : groundMat({ ...F, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.8, metalness: 0.05 }, gt)); fm.receiveShadow = true; this.scene.add(fm);
     // Chiroq nuri konuslari
-    const cm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float h;varying float f;void main(){h=uv.y;vec4 m=modelViewMatrix*vec4(position,1.);f=abs(dot(normalize(normalMatrix*normal),normalize(-m.xyz)));gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float h;varying float f;void main(){gl_FragColor=vec4(vec3(.36,.19,.075)*pow(clamp(h,0.,1.),2.2)*pow(clamp(f,0.,1.),1.7)*.42,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+    const cm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, vertexShader: 'varying float h;varying float f;void main(){h=uv.y;vec4 m=modelViewMatrix*vec4(position,1.);f=abs(dot(normalize(normalMatrix*normal),normalize(-m.xyz)));gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float h;varying float f;void main(){gl_FragColor=vec4(vec3(.36,.19,.075)*pow(clamp(h,0.,1.),2.2)*pow(clamp(f,0.,1.),1.7)*.42,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
     this.cones = this.lamps.map(([x, z]) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 2.3, 4.7, 28, 1, true), cm); m.position.set(x, 2.55, z); this.scene.add(m); return m; });
 
     // Portlovchi bochkalar
@@ -286,7 +289,7 @@ export class World {
     bb.add(M.barrel, new THREE.LatheGeometry([[0, 0.02], [0.38, 0.02], [0.4, 0.05], [0.385, 0.3], [0.41, 0.34], [0.41, 0.4], [0.385, 0.44], [0.385, 0.74], [0.41, 0.78], [0.41, 0.84], [0.385, 0.88], [0.4, 1.12], [0.36, 1.15], [0.34, 1.1], [0, 1.1]].map((p) => new THREE.Vector2(...p)), 26)); bb.add(M.dark, cyl(0.06, 0.06, 0.05, 12), { p: [0.18, 1.12, 0.06] });
     for (const y of [0.05, 1.12]) bb.add(M.dark, torus(0.395, 0.025, Math.PI * 2, 26), { p: [0, y, 0], r: [Math.PI / 2, 0, 0] });
     bb.add(M.hazard, new THREE.CylinderGeometry(0.392, 0.392, 0.2, 26, 1, true), { p: [0, 0.59, 0] });
-    this.barrelProto = bb.build();
+    M.hazard.userData.stripe = true; this.barrelProto = this.low ? solo(bb.build()) : bb.build(); if (this.low) this.barrelProto.castShadow = true;
     this.barrelSpots = [[-5.5, -9.5], [9.5, -4.5], [-10.5, 1.5], [10.5, 8.5], [-4.5, 11.5], [2.5, -19.5], [-19.5, -15.5], [16.5, 16.5], [-16.5, -17.5], [24.5, -8.5], [-24.5, 7.5], [2.5, 24.5], [20.5, -1.5]];
     this.resetBarrels();
   }
@@ -299,16 +302,26 @@ export class World {
       b.col = this.solid(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, 1.15, { barrel: b });
       return b;
     });
-    if (this.heights) this.rebuildGrid();
+    if (this.heights) this.rebuildGrid(); this.dirty = true;
   }
   removeBarrel(b) {
     b.alive = false; this.scene.remove(b.mesh);
-    this.colliders.splice(this.colliders.indexOf(b.col), 1); this.rebuildGrid();
+    this.colliders.splice(this.colliders.indexOf(b.col), 1); this.rebuildGrid(); this.dirty = true;
   }
 
-  #sky() { this.sky = buildSky(this.scene); this.motes = buildMotes(this.scene, this.low ? 90 : 240); }
+  #sky() { this.sky = buildSky(this.scene); this.motes = buildMotes(this.scene, this.low ? 50 : 240); }
 
+  /** Telefon: qimirlamas chiroqlar oldindan hisoblanadi, soya butun maydon uchun bir marta chiziladi */
+  #liteLights() {
+    this.scene.add(new THREE.HemisphereLight(0x9fb2e0, 0x443c40, 1.05)); const sun = this.sun = new THREE.DirectionalLight(0xc3d4fb, 4.4), s = sun.shadow.camera; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    s.left = -44; s.right = 44; s.bottom = -34; s.top = 34; s.near = 5; s.far = 130; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.position.copy(MOON).multiplyScalar(66); this.scene.add(sun, sun.target); this.lampLights = [];
+    const warm = new THREE.Color(0xff9a4e), blue = new THREE.Color(0x3f9dff); bakeLamps([...this.lamps.map(([x, z]) => ({ x, y: 4.6, z, c: warm, i: 62, cut: 19, decay: 1.7 })), { x: 0, y: 7.6, z: 0, c: blue, i: 90, cut: 26, decay: 1.6 }]);
+    const H = [[0, 3.8, 0, 9, 0.02, 0.12, 0.34]]; for (const [x, z] of this.lamps) H.push([x, 4.9, z, 3.4, 0.62, 0.3, 0.1]);
+    for (let q = 0; q < 4; q++) { const c = Math.cos((q * Math.PI) / 2), n = Math.sin((q * Math.PI) / 2), at = (x, y, z, s, ...k) => H.push([x * c + z * n, y, -x * n + z * c, s, ...k]); for (const x of [-3.5, 3.5]) at(x, 2.6, -29.1, 4.6, 0.3, 0.03, 0.012); at(0, 5.6, -29.1, 4, 0.22, 0.022, 0.01); for (let x = 6; x < 30; x += 6) for (const k of [-1, 1]) at(k * x, 3.4, -29.4, 1.7, 0.012, 0.08, 0.24); }
+    this.halos = buildHalos(this.scene, H);
+  }
   #lights() {
+    if (this.low) { this.#liteLights(); return; }
     this.scene.add(new THREE.HemisphereLight(0x93b0ee, 0x3c3230, 1.05));
     const sun = this.sun = new THREE.DirectionalLight(0xbdd2ff, 2.5);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -321,10 +334,10 @@ export class World {
 
   update(dt, t, focus) {
     this.sky.uniforms.t.value = this.motes.uniforms.t.value = this.energy.uniforms.t.value = t; this.motes.uniforms.c.value.copy(focus);
-    this.coreLight.intensity = 88 + Math.sin(t * 2.4) * 16;
+    if (this.coreLight) this.coreLight.intensity = 88 + Math.sin(t * 2.4) * 16;
     this.core.scale.x = this.core.scale.z = 1 + Math.sin(t * 2.4) * 0.03;
     this.coreRings.forEach((r, i) => { r.position.y = 3.8 + Math.sin(t * 0.9 + i * 2.1) * 1.7; });
-    const q = 2048 / 48, fx = Math.round(focus.x * q) / q, fz = Math.round(focus.z * q) / q;
+    if (this.low) return; const q = 2048 / 48, fx = Math.round(focus.x * q) / q, fz = Math.round(focus.z * q) / q;
     this.sun.position.set(fx + MOON.x * 48, MOON.y * 48, fz + MOON.z * 48); this.sun.target.position.set(fx, 0, fz);
   }
 
@@ -358,19 +371,17 @@ export class World {
   }
   /** Nur (o, d birlik) -> {t, normal, col} yoki null */
   raycast(o, d, max, pad = 0) {
-    let best = max, col = null, ax = 0;
+    // Massiv yaratilmaydi: bu funksiya har kadrda yuzlab marta chaqiriladi
+    let best = max, col = null, ax = 0; const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, px = Math.abs(dx) < 1e-8, py = Math.abs(dy) < 1e-8, pz = Math.abs(dz) < 1e-8;
     for (const c of this.colliders) {
-      let t0 = 0, t1 = best, a = -1;
-      const lo = [c.x0 - pad, c.y0 - pad, c.z0 - pad], hi = [c.x1 + pad, c.y1 + pad, c.z1 + pad];
-      const oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z];
-      let ok = true;
-      for (let i = 0; i < 3; i++) {
-        if (Math.abs(dd[i]) < 1e-8) { if (oo[i] < lo[i] || oo[i] > hi[i]) { ok = false; break; } continue; }
-        let n = (lo[i] - oo[i]) / dd[i], f = (hi[i] - oo[i]) / dd[i]; if (n > f) { const q = n; n = f; f = q; }
-        if (n > t0) { t0 = n; a = i; } if (f < t1) t1 = f;
-        if (t0 > t1) { ok = false; break; }
-      }
-      if (ok && a >= 0 && t0 < best) { best = t0; col = c; ax = a; }
+      let t0 = 0, t1 = best, a = -1, n, f, q;
+      if (px) { if (ox < c.x0 - pad || ox > c.x1 + pad) continue; }
+      else { n = (c.x0 - pad - ox) / dx; f = (c.x1 + pad - ox) / dx; if (n > f) { q = n; n = f; f = q; } if (n > t0) { t0 = n; a = 0; } if (f < t1) t1 = f; if (t0 > t1) continue; }
+      if (py) { if (oy < c.y0 - pad || oy > c.y1 + pad) continue; }
+      else { n = (c.y0 - pad - oy) / dy; f = (c.y1 + pad - oy) / dy; if (n > f) { q = n; n = f; f = q; } if (n > t0) { t0 = n; a = 1; } if (f < t1) t1 = f; if (t0 > t1) continue; }
+      if (pz) { if (oz < c.z0 - pad || oz > c.z1 + pad) continue; }
+      else { n = (c.z0 - pad - oz) / dz; f = (c.z1 + pad - oz) / dz; if (n > f) { q = n; n = f; f = q; } if (n > t0) { t0 = n; a = 2; } if (f < t1) t1 = f; if (t0 > t1) continue; }
+      if (a >= 0 && t0 < best) { best = t0; col = c; ax = a; }
     }
     const n = V();
     if (d.y < 0) { const t = (pad - o.y) / d.y; if (t >= 0 && t < best) return { t, normal: n.set(0, 1, 0), col: null }; }

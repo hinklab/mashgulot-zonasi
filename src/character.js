@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Builder, Limb, V, rbox, cyl, sph, torus, tube, canvasTex, seeded, damp, lerp, clamp, smooth, Spring } from './util.js';
+import { Builder, detail, seg, Limb, V, rbox, cyl, sph, torus, tube, canvasTex, seeded, damp, lerp, clamp, smooth, Spring } from './util.js';
 import { addRim } from './shade.js';
+import { actorMat, batch, single, solo } from './lite.js';
 import { VAULTS, SLIDE, kf } from './moves.js';
 
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
@@ -49,7 +50,7 @@ export function buildSpear(M) {
 
 /** Kapyushon: old tomoni ochiq, tepa-orqa burchagi chiqib turadi, pasti bo'yinga torayadi */
 function hoodGeo(r, open) {
-  const g = new THREE.SphereGeometry(r, 56, 40, 0, PI * 2, open, PI - open); g.rotateX(PI / 2); g.rotateZ(PI / 2);   // choki pastda qoladi
+  const g = new THREE.SphereGeometry(r, seg(56), seg(40), 0, PI * 2, open, PI - open); g.rotateX(PI / 2); g.rotateZ(PI / 2);   // choki pastda qoladi
   const P = g.attributes.position, c = V(0, 0.66, -0.75).normalize(), v = V(), n = V();
   for (let i = 0; i < P.count; i++) {
     v.fromBufferAttribute(P, i); n.copy(v).normalize(); n.x *= 0.55; n.normalize();
@@ -126,7 +127,7 @@ function buildHead(M) {
 
   // Shoxlar: kapyushonning old-tepasidan deyarli tik chiqadi, uchi ichkariga
   for (const s of [-1, 1]) {
-    const pts = new THREE.CatmullRomCurve3([V(s * 0.235, 0.33, 0.2), V(s * 0.315, 0.46, 0.24), V(s * 0.352, 0.63, 0.26), V(s * 0.315, 0.86, 0.23)]).getPoints(60);
+    const pts = new THREE.CatmullRomCurve3([V(s * 0.235, 0.33, 0.2), V(s * 0.315, 0.46, 0.24), V(s * 0.352, 0.63, 0.26), V(s * 0.315, 0.86, 0.23)]).getPoints(seg(60));
     b.add(M.horn, tube(pts, (t) => 0.094 * Math.pow(1 - t, 0.72) + 0.003 + (t < 0.88 ? 0.011 * (1 - t) * Math.pow(Math.abs(Math.sin(t * 30)), 0.6) : 0), 18));
     b.add(M.cloth, torus(0.098, 0.018, PI * 2, 24), { p: [s * 0.238, 0.338, 0.202], q: new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(s * 0.5, 0.85, 0.22).normalize()) });
   }
@@ -136,10 +137,10 @@ function buildHead(M) {
 function buildTorso(M) {
   const b = new Builder();
   // Kapyushonli kurtka
-  b.add(M.cloth, new THREE.LatheGeometry([[0.0, -0.03], [0.2, -0.03], [0.222, 0.02], [0.226, 0.14], [0.232, 0.26], [0.222, 0.35], [0.17, 0.42], [0.1, 0.46], [0, 0.47]].map((p) => new THREE.Vector2(...p)), 36), { s: [1, 1, 0.78] });
+  b.add(M.cloth, new THREE.LatheGeometry([[0.0, -0.03], [0.2, -0.03], [0.222, 0.02], [0.226, 0.14], [0.232, 0.26], [0.222, 0.35], [0.17, 0.42], [0.1, 0.46], [0, 0.47]].map((p) => new THREE.Vector2(...p)), seg(36)), { s: [1, 1, 0.78] });
   b.add(M.black, cyl(0.11, 0.13, 0.12, 20), { p: [0, 0.45, 0.01] });
   // Yelkaga tushgan yoqa
-  b.add(M.cloth, new THREE.LatheGeometry([[0.13, 0.5], [0.175, 0.47], [0.21, 0.42], [0.2, 0.385], [0.15, 0.37]].map((p) => new THREE.Vector2(...p)), 32), { s: [1, 1, 0.9], r: [0.08, 0, 0] });
+  b.add(M.cloth, new THREE.LatheGeometry([[0.13, 0.5], [0.175, 0.47], [0.21, 0.42], [0.2, 0.385], [0.15, 0.37]].map((p) => new THREE.Vector2(...p)), seg(32)), { s: [1, 1, 0.9], r: [0.08, 0, 0] });
   b.add(M.black, rbox(0.022, 0.4, 0.016, 0.005), { p: [0, 0.17, 0.176] }); b.add(M.metal, rbox(0.009, 0.4, 0.02, 0.003), { p: [0, 0.17, 0.178] }); b.add(M.metal, rbox(0.018, 0.04, 0.014, 0.004), { p: [0, 0.35, 0.187] });
   for (const s of [-1, 1]) {
     b.add(M.black, tube([V(s * 0.05, 0.4, 0.175), V(s * 0.056, 0.33, 0.186), V(s * 0.052, 0.25, 0.19)], () => 0.006, 6)); b.add(M.metal, cyl(0.007, 0.007, 0.025, 8), { p: [s * 0.052, 0.24, 0.19] });
@@ -157,7 +158,7 @@ function buildTorso(M) {
   for (const s of [-1, 1]) {
     b.add(M.bronze, rbox(0.075, 0.24, 0.06, 0.022), { p: [s * 0.145, 0.2, -0.335], r: [0, 0, s * 0.1] }); b.add(M.black, cyl(0.022, 0.022, 0.014, 16), { p: [s * 0.142, 0.25, -0.368], r: [PI / 2, 0, 0] }); b.add(M.bronzeLite, torus(0.024, 0.006, PI * 2, 18), { p: [s * 0.142, 0.25, -0.372] });
     for (const x of [0.05, 0.12]) { b.add(M.bronze, cyl(0.03, 0.03, 0.1, 14), { p: [s * x, 0.075, -0.33] }); b.add(M.black, cyl(0.022, 0.018, 0.05, 12), { p: [s * x, 0.02, -0.33] }); b.add(M.bronze, sph(0.03, 14, 8), { p: [s * x, 0.125, -0.33] }); }
-    b.add(M.black, tube(new THREE.CatmullRomCurve3([V(s * 0.18, 0.24, -0.29), V(s * 0.245, 0.17, -0.3), V(s * 0.24, 0.05, -0.3), V(s * 0.165, 0.045, -0.31)]).getPoints(48), (t) => 0.016 + 0.004 * Math.sin(t * 90), 10));
+    b.add(M.black, tube(new THREE.CatmullRomCurve3([V(s * 0.18, 0.24, -0.29), V(s * 0.245, 0.17, -0.3), V(s * 0.24, 0.05, -0.3), V(s * 0.165, 0.045, -0.31)]).getPoints(seg(48)), (t) => 0.016 + 0.004 * Math.sin(t * 90), 10));
     // Nayza uyasi
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.62, 0, -s * 0.5)); b.add(M.black, cyl(0.058, 0.066, 0.1, 18), { p: [s * 0.115, 0.42, -0.285], q }); b.add(M.bronze, cyl(0.068, 0.068, 0.035, 18), { p: [s * 0.12, 0.44, -0.297], q });
   }
@@ -205,7 +206,7 @@ function buildArm(M, s) {
   u.add(M.cloth, sph(0.094), {}); u.add(M.cloth, cyl(0.09, 0.074, 0.31, 18), { p: [0, -0.155, 0] });
   // Yelka zirhi: tashqi tomondagi egri plastina
   const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(o * 0.86, 0.42, 0.3).normalize());
-  u.add(M.bronze, new THREE.SphereGeometry(0.125, 26, 12, 0, PI * 2, 0, 1.12), { p: [0, -0.035, 0], q, s: [1, 1, 1] }); u.add(M.black, torus(0.112, 0.009, PI * 2, 26), { p: V(o * 0.86, 0.42, 0.3).normalize().multiplyScalar(0.054).add(V(0, -0.035, 0)).toArray(), q: new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(o * 0.86, 0.42, 0.3).normalize()) });
+  u.add(M.bronze, new THREE.SphereGeometry(0.125, seg(26), seg(12), 0, PI * 2, 0, 1.12), { p: [0, -0.035, 0], q, s: [1, 1, 1] }); u.add(M.black, torus(0.112, 0.009, PI * 2, 26), { p: V(o * 0.86, 0.42, 0.3).normalize().multiplyScalar(0.054).add(V(0, -0.035, 0)).toArray(), q: new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(o * 0.86, 0.42, 0.3).normalize()) });
   const c = V(o * 0.86, 0.42, 0.3).normalize().multiplyScalar(0.124).add(V(0, -0.035, 0)), qz = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(o * 0.86, 0.42, 0.3).normalize());
   u.add(M.bronzeLite, torus(0.034, 0.007, PI * 2, 20), { p: c.toArray(), q: qz }); u.add(M.black, sph(0.016, 12, 8), { p: c.toArray() });
   u.add(M.leather, cyl(0.093, 0.09, 0.034, 20), { p: [0, -0.15, 0] }); u.add(M.leather, cyl(0.087, 0.084, 0.024, 20), { p: [0, -0.205, 0] }); u.add(M.bronze, rbox(0.03, 0.04, 0.035, 0.006), { p: [o * 0.085, -0.15, 0] });
@@ -297,6 +298,10 @@ export class Character {
     this.tailPts = Array.from({ length: 26 }, () => V());
     this.tail = new THREE.Mesh(tube(this.tailPts.map((p, i) => p.set(0, 0, -i * 0.05)), () => 0.05, 12), M.tail);
     this.tail.castShadow = true; this.tail.frustumCulled = false; this.hips.add(this.tail);
+    if (detail.k < 1) {        // telefon: butun personaj ikki chizishda (gavda va dum)
+      const rim = { rim: 0x6f9ce8, power: 0.3 }; single(this.tail, actorMat(rim)); this.tail.castShadow = false; this.body = batch(this.root, { skip: [this.tail, screen], r: 2.2, cy: 1, ...rim });
+      this.spearProto = new THREE.Group().add(solo(buildSpear(M)));
+    }
     Object.assign(this, { phase: 0, t: 0, run: 0, aim: 0, air: 0, sprint: 0, recoil: 0, hurt: 0, dead: 0, lean: 0, mx: 0, mz: 1, pitch: 0, tailYaw: 0, land: 0, spd: 0, gait: 0, accel: 0, lastSpeed: 0, hipYaw: 0, dir: 1, weak: 0, stepped: false, skid: 0, free: 0 });
     this.sq = new Spring(1, 19, 0.36); this.tiltF = new Spring(0, 13, 0.42); this.tiltS = new Spring(0, 13, 0.42); this.headLag = new Spring(0, 15, 0.4); this.tailP = new Spring(0, 9, 0.32); this.tailY = new Spring(0, 8, 0.3);
     this.update(0.016, {});

@@ -24,7 +24,13 @@ export function buildSky(scene) {
         #include <colorspace_fragment>
       }`,
   });
-  const s = new THREE.Mesh(new THREE.SphereGeometry(150, 40, 24), m); s.renderOrder = -1; s.frustumCulled = false; scene.add(s); scene.fog = new THREE.FogExp2(HORIZON, 0.0125); return m;
+  const s = new THREE.Mesh(new THREE.SphereGeometry(150, 40, 24), m); s.frustumCulled = false; scene.add(s); s.renderOrder = 5; m.userData.mesh = s; scene.fog = new THREE.FogExp2(HORIZON, 0.0125); return m;
+}
+/** Telefon: osmon bir marta kub rasmga chiziladi, keyin har pikselda bitta o'qish yetadi */
+export function bakeSky(renderer, m) {
+  const mesh = m.userData.mesh, end = m.fragmentShader.indexOf('gl_FragColor'), rt = new THREE.WebGLCubeRenderTarget(768, { generateMipmaps: false }), s = new THREE.Scene(), cam = new THREE.CubeCamera(0.1, 300, rt);
+  const b = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader.slice(0, end) + 'gl_FragColor=vec4(sqrt(clamp(c/4.,0.,1.)),1.);}' }); s.add(new THREE.Mesh(mesh.geometry, b)); cam.update(renderer, s); b.dispose();
+  mesh.geometry = new THREE.SphereGeometry(150, 16, 10); mesh.material = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { c: { value: rt.texture } }, vertexShader: m.vertexShader, fragmentShader: 'varying vec3 d;uniform samplerCube c;void main(){vec3 q=textureCube(c,d).rgb;gl_FragColor=vec4(q*q*4.,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
 }
 
 /** Metall va nam zaminda aks etadigan muhit: oy, zavod chiroqlari, tun */

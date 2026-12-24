@@ -10,7 +10,7 @@ const _d = V(), _a = V(), _b = V(), _c = V();
 
 export class Player {
   constructor(game) {
-    this.g = game; this.char = new Character(); game.scene.add(this.char.root); this.ghosts = new Ghosts(game.scene, this.char.root);
+    this.g = game; this.char = new Character(); game.scene.add(this.char.root); this.ghosts = new Ghosts(game.scene, this.char.root, this.char.body);
     this.pos = V(); this.vel = V(); this.cam = V(0, 3, 16); this.aimPoint = V();
     this.flying = [];     // uchayotgan nayzalar
     this.reset();

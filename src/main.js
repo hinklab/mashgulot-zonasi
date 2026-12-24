@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
 import { World } from './world.js';
-import { buildEnv } from './sky.js';
+import { bakeSky, buildEnv } from './sky.js';
+import { Blobs, cheapShadows, solo } from './lite.js';
 import { Post } from './render.js';
 import { Player } from './player.js';
 import { Enemy, prewarm, updateWrecks } from './enemies.js';
@@ -11,7 +12,7 @@ import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
 import { Touch } from './touch.js';
 import { WEAPONS, UPGRADES } from './weapons.js';
-import { Builder, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
+import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
 
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
 const NAMES = { runner: 'Yuguruvchi robot', shooter: 'Otuvchi robot', drone: 'Dron', boss: 'BOSS' };
@@ -21,21 +22,22 @@ const _d = V(), _a = V(), _b = V();
 
 class Game {
   constructor() {
-    this.low = matchMedia('(pointer: coarse)').matches; const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.low, powerPreference: 'high-performance' });
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.getElementById('view').append(r.domElement);
-    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220); this.scene.environment = buildEnv(r); this.scene.environmentIntensity = 0.75; this.post = new Post(r, this.low);
+    this.low = matchMedia('(pointer: coarse)').matches; if (this.low) { detail.k = 0.55; cheapShadows(); } const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.low, powerPreference: 'high-performance' });
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.low ? 1.32 : 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.getElementById('view').append(r.domElement);
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220); if (!this.low) { this.scene.environment = buildEnv(r); this.scene.environmentIntensity = 0.75; } this.post = new Post(r, this.low); if (this.low) { this.post.on = false; r.shadowMap.autoUpdate = false; }
     this.settings = { ...DEFAULTS, ...store.get('settings', {}) }; this.best = store.get('best', 0); this.bestInfo = store.get('bestInfo', null);
-    this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); this.fx = new Effects(this.scene, r); this.player = new Player(this); this.audio.listener = this.player.pos; if (this.low) { this.world.sun.shadow.mapSize.set(1024, 1024); this.fx.few = 0.6; }
+    this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); if (this.low) { bakeSky(r, this.world.sky); this.blobs = new Blobs(this.scene); } this.fx = new Effects(this.scene, r, this.low); this.player = new Player(this); this.audio.listener = this.player.pos;
     this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
-    this.#pickupModels(); this.state = 'menu'; this.time = 0; this.pr = Math.min(devicePixelRatio, 1.25); this.slowT = 0; this.fps = 60;
+    this.#pickupModels(); this.state = 'menu'; this.time = 0; this.pr = Math.min(devicePixelRatio, 1.25, this.low ? store.get('pr', 1.25) + 0.2 : 9); this.slowT = 0; this.fps = 60;
     this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.scr = new Screens(this); this.touch = new Touch(this); this.#events();
     this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.draw(); done(); this.scr.show('menu'); document.body.classList.add('ready');
-    let last = performance.now(); r.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); last = now; this.frame(dt); });
+    let last = performance.now(); r.setAnimationLoop((now) => { if (this.low && now - last < 10) return;        // 120 Hz ekranda har ikkinchi kadr: batareya va qizish
+      const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); last = now; this.frame(dt); });
   }
   #pickupModels() {
     const glow = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) }), dark = this.world.mats.dark, br = this.world.mats.bronze, G = glow([0.3, 2.2, 0.8]), B = glow([0.3, 1.2, 2.6]);
     const h = new Builder(); h.add(dark, rbox(0.5, 0.5, 0.26, 0.07)); h.add(G, rbox(0.32, 0.1, 0.29, 0.02)); h.add(G, rbox(0.1, 0.32, 0.29, 0.02)); h.add(br, torus(0.42, 0.025));
-    const a = new Builder(); a.add(dark, rbox(0.56, 0.36, 0.34, 0.05)); a.add(br, rbox(0.6, 0.07, 0.38, 0.02), { p: [0, 0.12, 0] }); for (let i = -1; i < 2; i++) a.add(B, rbox(0.07, 0.17, 0.36, 0.02), { p: [i * 0.15, -0.05, 0] }); a.add(br, torus(0.42, 0.025)); this.proto = { hp: h.build(), ammo: a.build() };
+    const a = new Builder(); a.add(dark, rbox(0.56, 0.36, 0.34, 0.05)); a.add(br, rbox(0.6, 0.07, 0.38, 0.02), { p: [0, 0.12, 0] }); for (let i = -1; i < 2; i++) a.add(B, rbox(0.07, 0.17, 0.36, 0.02), { p: [i * 0.15, -0.05, 0] }); a.add(br, torus(0.42, 0.025)); this.proto = this.low ? { hp: solo(h.build()), ammo: solo(a.build()) } : { hp: h.build(), ammo: a.build() };
   }
   addPickup(x, z, kind, temp = false) { const mesh = this.proto[kind].clone(); this.scene.add(mesh); this.pickups.push({ x, z, y: this.world.ground(x, z, 0.3, 3), kind, mesh, on: true, t: 0, temp, life: 22 }); }
   #reset() {
@@ -79,7 +81,7 @@ class Game {
     addEventListener('wheel', (e) => { if (this.state === 'play' && !this.touch.on && e.deltaY) I.cycle = Math.sign(e.deltaY); }, { passive: true });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
   }
-  resize() { const { clientWidth: w, clientHeight: h } = document.documentElement; this.hold = !!this.touch?.on && h > w && w < 700; this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h); this.post.size(w * this.pr, h * this.pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.pm.uniforms.h.value = h * this.pr * 0.9; }
+  resize() { const { clientWidth: w, clientHeight: h } = document.documentElement; this.hold = !!this.touch?.on && h > w && w < 700; this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h); this.post.size(w * this.pr, h * this.pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.pm.uniforms.h.value = h * this.pr * 0.9; if (this.world.halos) this.world.halos.uniforms.h.value = h * this.pr * 0.9; }
   /** FPS pasaysa tasvir aniqligini kamaytiradi; foyda bermasa (ekran chastotasi past) qaytarib qo'yadi */
   #quality(dt) {
     if (dt > 0.25 || document.hidden || this.qLock) return;
@@ -88,9 +90,8 @@ class Game {
     if (this.slowT < 2.5) return;
     this.slowT = 0;
     if (this.qFps && this.fps < this.qFps * 1.08) { this.pr = this.qPr; this.qLock = true; this.resize(); return; }
-    if (this.low && !this.cut && this.pr < 0.9) { this.cut = true; this.qFps = 0; this.world.sun.castShadow = false; this.world.lampLights.forEach((l) => (l.visible = false)); return; }
-    if (this.pr <= 0.65) { if (this.low && this.post.on) this.post.on = false; else this.qLock = true; return; }
-    this.qFps = this.fps; this.qPr = this.pr; this.pr = Math.max(0.65, this.pr - 0.2); this.resize();
+    if (this.pr <= 0.65) { this.qLock = true; return; }
+    this.qFps = this.fps; this.qPr = this.pr; this.pr = Math.max(0.65, this.pr - 0.2); this.resize(); if (this.low) store.set('pr', this.pr);
   }
 
   frame(dt) {
@@ -99,7 +100,13 @@ class Game {
     if (this.state !== 'paused') this.fx.update(this.state === 'play' ? dt * this.slow : dt);
     this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(this.state === 'play' && !this.ended, this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw();
   }
-  draw() { this.post.render(this.scene, this.camera); }
+  draw() { if (this.blobs) this.#lite(); this.post.render(this.scene, this.camera); }
+  /** Telefon: qahramonlar tagidagi soya dog'lari; soya xaritasi faqat bochka portlaganda yangilanadi */
+  #lite() {
+    const w = this.world, B = this.blobs, P = this.player, r = P.char.root; if (w.dirty) { w.dirty = false; this.renderer.shadowMap.needsUpdate = true; }
+    B.begin(); if (r.visible) { const y = this.state === 'menu' ? 0 : P.grounded ? P.visY : w.ground(r.position.x, r.position.z, 0.3, P.pos.y); B.add(r.position.x, y, r.position.z, Math.max(0, r.position.y - y), P.low ? 0.6 : 0.46, P.low ? 0.8 : 1.9); }
+    for (const e of this.enemies) { const p = e.pos, y = e.type !== 'drone' && e.grounded ? p.y : w.ground(p.x, p.z, 0.3, p.y); B.add(p.x, y, p.z, Math.max(0, p.y - y), e.T.r, e.type === 'drone' ? 0.3 : e.T.h * 0.85); } B.end();
+  }
   #menuCam(dt) {
     const p = this.player, a = 0.42 + Math.sin(this.time * 0.22) * 0.5; p.facing = 0; p.char.root.position.set(0, 0, 13); p.char.root.rotation.y = 0; p.char.root.visible = true; p.char.update(dt, {});
     const wide = innerWidth > innerHeight, off = wide ? -0.95 : 0, c = this.camera; c.position.set(Math.sin(a) * 4.3, 1.35, 13 + Math.cos(a) * 4.3); c.lookAt(Math.cos(a) * off, 1.15, 13 - Math.sin(a) * off); if (c.fov !== 42) { c.fov = 42; c.updateProjectionMatrix(); }

@@ -17,10 +17,14 @@ export class Spring {
 export const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-export const rbox = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-export const cyl = (r0, r1, h, n = 16) => new THREE.CylinderGeometry(r0, r1, h, n);
-export const sph = (r, a = 20, b = 14) => new THREE.SphereGeometry(r, a, b);
-export const torus = (r, t, arc = Math.PI * 2, n = 28) => new THREE.TorusGeometry(r, t, 8, n, arc);
+/** Modellar aniqligi: 1 - to'liq, telefonda kamroq uchburchak. O'yin boshida bir marta qo'yiladi */
+export const detail = { k: 1 };
+export const seg = (n, min = 6) => (detail.k === 1 || n <= min ? n : Math.max(min, Math.round(n * detail.k)));
+const tiny = (w, h, d) => detail.k < 1 && Math.max(w, h, d) < 0.13;
+export const rbox = (w, h, d, r = 0.02) => (tiny(w, h, d) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, detail.k < 1 ? 1 : 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)));
+export const cyl = (r0, r1, h, n = 16) => new THREE.CylinderGeometry(r0, r1, h, seg(n));
+export const sph = (r, a = 20, b = 14) => new THREE.SphereGeometry(r, seg(a, 8), seg(b, 6));
+export const torus = (r, t, arc = Math.PI * 2, n = 28) => new THREE.TorusGeometry(r, t, seg(8, 4), seg(n, 10), arc);
 
 /** Bir nechta geometriyani material bo'yicha birlashtiradi (draw call kamayadi). */
 export class Builder {
@@ -50,6 +54,7 @@ export class Builder {
 /** Nuqtalar bo'ylab qalinligi o'zgaruvchan quvur (shox, dum). geo berilsa, joyida yangilanadi. */
 const _t = V(), _n = V(), _b = V(), _q = new THREE.Quaternion(), _pt = V();
 export function tube(pts, radius, radial = 10, geo = null) {
+  radial = seg(radial, 5);
   const n = pts.length, vc = n * (radial + 1);
   if (!geo) {
     geo = new THREE.BufferGeometry();

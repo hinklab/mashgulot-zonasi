@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Builder, Limb, V, cyl, sph, tube, damp, clamp, rand, smooth, lerp } from './util.js';
+import { Builder, Limb, V, cyl, sph, tube, seg, detail, damp, clamp, rand, smooth, lerp } from './util.js';
+import { batch } from './lite.js';
 import { robotMat } from './shade.js';
 
 const PI = Math.PI, X = [PI / 2, 0, 0], RED = [3.6, 0.42, 0.12], BLUE = [0.16, 0.85, 2.9];
@@ -10,7 +11,8 @@ const PI = Math.PI, X = [PI / 2, 0, 0], RED = [3.6, 0.42, 0.12], BLUE = [0.16, 0
 const TINT = { runner: [0x6d5a60, 0xc8693a], shooter: [0x5a7190, 0xc08850], drone: [0x8591a5, 0xc87f45], boss: [0x4a5264, 0xc08a50] };
 /** Qattiq qismlar bitta materialda: [rang, g'adir-budurlik, metall, yeyilish] har nuqtada saqlanadi, shuning uchun har bo'lak bitta chizishda chiqadi */
 const solid = (type) => ({ HULL: [TINT[type][0], 0.42, 0.72, 1], TRIM: [TINT[type][1], 0.34, 0.88, 1], DARK: [0x272b35, 0.55, 0.55, 0.55], BLADE: [0xc3ccd8, 0.2, 0.96, 0.4], BONE: [0xd9d3c4, 0.46, 0.08, 0] });
-const materials = () => ({ ARMOR: robotMat({ vertexColors: true, roughness: 1, metalness: 1 }), EYE: robotMat({ color: new THREE.Color(...RED) }, { basic: true }), CORE: robotMat({ color: new THREE.Color(...BLUE) }, { basic: true }) });
+const stub = (name) => ({ name, color: new THREE.Color() });
+const materials = (low) => low ? { ARMOR: stub('ARMOR'), EYE: stub('EYE'), CORE: stub('CORE') } : ({ ARMOR: robotMat({ vertexColors: true, roughness: 1, metalness: 1 }), EYE: robotMat({ color: new THREE.Color(...RED) }, { basic: true }), CORE: robotMat({ color: new THREE.Color(...BLUE) }, { basic: true }) });
 const [HULL, TRIM, DARK, BLADE, BONE, EYE, CORE] = ['HULL', 'TRIM', 'DARK', 'BLADE', 'BONE', 'EYE', 'CORE'];
 const cache = new Map(), _c = new THREE.Color();
 /** key bo'yicha bir marta yig'iladigan qism (geometriyani shu turdagi hamma robot bo'lishadi) */
@@ -28,8 +30,8 @@ function part(M, key, fn) {
 
 /* ---------- Shakl yordamchilari ---------- */
 /** Mayda qismlar kamroq uchburchakdan: ko'zga bilinmaydi, telefonga yengil */
-const rbox = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.6 ? 2 : 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const torus = (r, t, arc = PI * 2, n = 28) => new THREE.TorusGeometry(r, t, 6, Math.min(n, r < 0.05 ? 12 : r < 0.13 ? 18 : r < 0.3 ? 24 : 32), arc);
+const rbox = (w, h, d, r = 0.02) => detail.k < 1 && Math.max(w, h, d) < 0.16 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.6 && detail.k === 1 ? 2 : 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+const torus = (r, t, arc = PI * 2, n = 28) => new THREE.TorusGeometry(r, t, seg(6, 4), seg(Math.min(n, r < 0.05 ? 12 : r < 0.13 ? 18 : r < 0.3 ? 24 : 32), 8), arc);
 /** Yuqori/pastga torayadigan quti: kx, kz - tepadagi kenglik nisbati */
 function taper(g, kx, kz = kx) {
   g.computeBoundingBox(); const { min, max } = g.boundingBox, H = max.y - min.y, P = g.attributes.position, N = g.attributes.normal, n = V();
@@ -43,13 +45,13 @@ function taper(g, kx, kz = kx) {
 function plate(pts, d, bev = 0.012) {
   const s = new THREE.Shape(pts.map((p) => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.002, d - 2 * bev), bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1 }); g.translate(0, 0, -d / 2 + bev); return g;
 }
-const lathe = (pts, n = 24) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), n);
-const curve = (pts, r, n = 18, rad = 8) => tube(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))).getPoints(n), typeof r === 'number' ? () => r : r, rad);
+const lathe = (pts, n = 24) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), seg(n, 10));
+const curve = (pts, r, n = 18, rad = 8) => tube(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))).getPoints(seg(n, 8)), typeof r === 'number' ? () => r : r, rad);
 const horn = (pts, r) => curve(pts, (t) => r * Math.pow(1 - t, 0.75) + 0.004, 26, 12);
 /** O'roqsimon tig': uzunligi +Z bo'ylab, uchi pastga egilgan */
 function scythe(L, w, d) {
   const s = new THREE.Shape(); s.moveTo(0, w * 0.55); s.quadraticCurveTo(L * 0.6, w * 0.95, L, -w * 1.5); s.quadraticCurveTo(L * 0.52, -w * 0.25, 0, -w * 0.5);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d * 0.2, bevelEnabled: true, bevelThickness: d * 0.4, bevelSize: w * 0.16, bevelSegments: 1, curveSegments: 14 }); g.translate(0, 0, -d * 0.1); g.rotateY(-PI / 2); return g;
+  const g = new THREE.ExtrudeGeometry(s, { depth: d * 0.2, bevelEnabled: true, bevelThickness: d * 0.4, bevelSize: w * 0.16, bevelSegments: 1, curveSegments: seg(14, 6) }); g.translate(0, 0, -d * 0.1); g.rotateY(-PI / 2); return g;
 }
 const edge = (L, w, r) => curve([[0, -w * 0.62, 0.02], [0, -w * 0.42, L * 0.42], [0, -w * 0.82, L * 0.75], [0, -w * 1.6, L]], r, 16, 6);
 
@@ -229,11 +231,15 @@ const MODELS = {
 
 /** Yangi robot ko'rinishi. mats - uDis/uHeat boshqaruvi uchun ro'yxat */
 export function buildVisual(type, low) {
-  const M = materials(), m = MODELS[type](M); m.M = M; m.mats = Object.values(M); m.eye = M.EYE.color.clone(); m.core = M.CORE.color.clone(); m.type = type;
-  if (low) for (const o of [m.head, m.gat, ...m.arms, ...(m.rot || []), ...(m.legs || []).map((l) => l.end)]) o?.traverse((x) => (x.castShadow = false));        // telefonda soya faqat gavda va oyoqdan
+  const M = materials(low), m = MODELS[type](M); m.M = M; m.mats = Object.values(M); m.type = type;
+  if (low) {        // telefonda butun robot bitta chizishda
+    const big = type === 'boss', fly = type === 'drone', b = batch(m.root, { key: type, robot: true, r: big ? 4.6 : fly ? 1.3 : 1.7, cy: big ? 2.4 : fly ? 0 : 0.9 }), u = b.material.userData.u; m.mats = [b.material]; u.uCut.value.set(fly ? -0.6 : 0, big ? 5.8 : fly ? 1.3 : 2.4); m.cut = u.uCut.value; m.cut0 = m.cut.x;
+    M.EYE.color = u.uEye.value.setRGB(1.35, 0.05, 0.016); M.CORE.color = u.uCore.value.setRGB(0.03, 0.34, 1.7);
+  }
+  m.eye = M.EYE.color.clone(); m.core = M.CORE.color.clone();
   // Har qismning boshlang'ich holati: parchalangandan keyin qayta yig'ish uchun
   m.parts = [m.body, m.head, m.gat, ...m.arms, ...(m.rot || []), ...(m.legs || []).flatMap((l) => [l.upper, l.lower, l.end])].filter(Boolean); m.base = m.parts.map((o) => [o, o.parent, o.position.clone(), o.quaternion.clone()]); return m;
 }
 export function restore(m) { for (const [o, p, pos, q] of m.base) { p.add(o); o.position.copy(pos); o.quaternion.copy(q); o.visible = true; } m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); setLook(m, 0, 0, 1); }
 /** dis - erish (1 = ko'rinmaydi), heat - qizish, glow - ko'z yorqinligi */
-export function setLook(m, dis, heat, glow) { for (const x of m.mats) { x.userData.u.uDis.value = dis; x.userData.u.uHeat.value = heat; } m.M.EYE.color.copy(m.eye).multiplyScalar(glow); }
+export function setLook(m, dis, heat, glow) { if (m.cut) m.cut.x = m.root.position.y + m.cut0; for (const x of m.mats) { x.userData.u.uDis.value = dis; x.userData.u.uHeat.value = heat; } m.M.EYE.color.copy(m.eye).multiplyScalar(glow); }

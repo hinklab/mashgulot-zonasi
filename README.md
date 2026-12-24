@@ -14,7 +14,8 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/robots.js | Robotlar modellari va qadami |
 | src/shade.js | Materiallar: normal xarita, yeyilgan qirralar, nam zamin |
 | src/sky.js | Osmon, oy, aks etuvchi muhit, havodagi zarralar |
-| src/render.js | Porlash (bloom) va rang uyg'unligi |
+| src/render.js | Porlash (bloom) va rang uyg'unligi (kompyuterda) |
+| src/lite.js | Telefon uchun yengil chizish: tayyor chiroqlar, birlashtirilgan modellar |
 | src/world.js | Xarita, to'qnashuv, yo'l topish |
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |
