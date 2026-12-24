@@ -17,11 +17,6 @@ export class Touch {
     document.addEventListener('fullscreenchange', () => { if (this.on && !document.fullscreenElement) g.pause(); });
   }
   set(on) { if (this.on === on) return; this.on = on; body.classList.toggle('touch', on); this.g.resize?.(); }
-  /** Brauzer satrlarini yashirib, ekranni yotiq holatda ushlaydi (iPhone buni qo'llamaydi) */
-  async full() {
-    if (this.g.noFull) return;
-    try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* ruxsat bo'lmasa ham o'yin ishlaydi */ }
-  }
   clear() { this.ptr.clear(); this.box.querySelectorAll('.down').forEach((b) => b.classList.remove('down')); this.#stick(null); this.aim(false); }
   aim(v) { this.g.inp.aim = v; $('tAim').classList.toggle('on', v); $('tAim').setAttribute('aria-pressed', v); }
 

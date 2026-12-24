@@ -14,7 +14,7 @@ import { Builder, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
 const NAMES = { runner: 'Yuguruvchi robot', shooter: 'Otuvchi robot', drone: 'Dron', boss: 'BOSS' };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('shoxli-ovchi:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('shoxli-ovchi:' + k, JSON.stringify(v)); } catch { /* xotira yopiq bo'lsa ham o'yin ishlaydi */ } } };
-const DEFAULTS = { sens: 1, vol: 0.7, assist: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+const DEFAULTS = { sens: 1, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 const _d = V(), _a = V(), _b = V();
 
 class Game {
@@ -46,7 +46,15 @@ class Game {
   resume() { this.audio.init(); this.#clearInput(); this.state = 'play'; this.scr.show('play'); this.lock(); }
   pause() { if (this.state !== 'play' || this.ended) return; this.state = 'paused'; this.scr.show('paused'); this.unlock(); this.#hint(); }
   toMenu() { this.#reset(); this.state = 'menu'; this.scr.show('menu'); this.unlock(); }
-  lock() { if (this.touch.on) { this.touch.full(); return; } try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => this.#hint()); } catch { /* qulf bo'lmasa ham sichqoncha ishlaydi */ } }
+  lock() { if (this.touch.on) return; try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => this.#hint()); } catch { /* qulf bo'lmasa ham sichqoncha ishlaydi */ } }
+  /** To'liq ekran: brauzer buni faqat bosishdan keyin ruxsat etadi, shuning uchun telefonda har bosishda tekshiriladi */
+  async full() {
+    if (!this.settings.full || document.fullscreenElement || !document.fullscreenEnabled) return;
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (this.touch.on) await screen.orientation?.lock?.('landscape');
+    } catch { /* ruxsat bo'lmasa ham o'yin ishlaydi */ }
+  }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
   /** Brauzer sichqonchani ushlashga ruxsat bermasa (masalan Esc'dan keyin darhol), nima qilishni aytadi */
   #hint() { const h = document.getElementById('lockHint'); h.hidden = this.touch.on || this.state !== 'play' || !!document.pointerLockElement; clearTimeout(this.hintT); this.hintT = setTimeout(() => (h.hidden = true), 5000); }
@@ -56,6 +64,7 @@ class Game {
 
   #events() {
     const el = this.renderer.domElement, I = this.inp; addEventListener('resize', () => this.resize());
+    document.addEventListener('click', (e) => { if (this.touch.on && !e.target.closest?.('#full')) this.full(); });
     document.addEventListener('pointerlockerror', () => this.#hint());
     document.addEventListener('pointerlockchange', () => { this.#hint(); if (!document.pointerLockElement && this.state === 'play') this.pause(); });
     document.addEventListener('mousemove', (e) => { if (this.state !== 'play' || this.touch.on) return; I.dx += clamp(e.movementX, -250, 250); I.dy += clamp(e.movementY, -250, 250); });

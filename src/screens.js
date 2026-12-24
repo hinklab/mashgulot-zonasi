@@ -18,8 +18,8 @@ export class Screens {
     on('play', () => g.start()); on('resume', () => g.resume()); on('again', () => g.start()); on('tomenu', () => g.toMenu());
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
     on('restart', () => this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start())); on('quit', () => this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu()));
-    on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { g.noFull = !!document.fullscreenElement; return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()?.catch(() => {})); });
-    $('full').hidden = !document.fullscreenEnabled; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
+    on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
+    $('full').hidden = !document.fullscreenEnabled; $('addHome').hidden = document.fullscreenEnabled || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
     document.querySelectorAll('[data-set]').forEach((i) => {
       const k = i.dataset.set; i.addEventListener('input', () => { g.setSetting(k, i.type === 'checkbox' ? i.checked : +i.value); this.#sync(); });
       if (k === 'vol') i.addEventListener('change', () => { g.audio.init(); g.audio.ui(); });      // yangi balandlikni eshittirish
