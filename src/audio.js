@@ -1,0 +1,75 @@
+import { clamp, rand } from './util.js';
+/** Barcha ovozlar WebAudio bilan kodda sintez qilinadi. */
+export class Sound {
+  constructor() { this.vol = 0.7; this.ctx = null; this.listener = null; this.beat = 0; this.next = 0; this.intensity = 0; }
+  init() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const c = this.ctx = new AC();
+    this.master = c.createGain(); this.master.gain.value = this.vol;
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6;
+    this.master.connect(comp).connect(c.destination);
+    this.music = c.createGain(); this.music.gain.value = 0.32; this.music.connect(this.master);
+    this.buf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = this.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
+  #gain(pos, v) { if (pos && this.listener) v *= clamp(1.15 - pos.distanceTo(this.listener) / 42, 0.06, 1); return v; }
+  noise({ dur = 0.1, f = 2000, f2 = f, q = 0.8, type = 'lowpass', v = 0.3, pos, at = 0, out }) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + at;
+    const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.buf; fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
+    g.gain.setValueAtTime(Math.max(0.0001, this.#gain(pos, v)), t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl).connect(g).connect(out || this.master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  tone({ dur = 0.1, f = 440, f2 = f, type = 'sine', v = 0.2, pos, at = 0, out }) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+    g.gain.setValueAtTime(Math.max(0.0001, this.#gain(pos, v)), t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out || this.master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  shot() { const k = rand(0.93, 1.07); this.noise({ dur: 0.13, f: 5200 * k, f2: 500, v: 0.42 }); this.tone({ dur: 0.09, f: 210 * k, f2: 55, type: 'triangle', v: 0.45 }); this.noise({ dur: 0.03, f: 4200, type: 'highpass', v: 0.16 }); }
+  lowAmmo(k) { this.tone({ dur: 0.045, f: 1500 + k * 1100, type: 'square', v: 0.05 + k * 0.05 }); }
+  ready() { this.noise({ dur: 0.06, f: 2400, type: 'bandpass', q: 3, v: 0.5 }); this.tone({ dur: 0.09, f: 740, type: 'triangle', v: 0.17 }); this.tone({ at: 0.07, dur: 0.12, f: 1110, type: 'triangle', v: 0.17 }); }
+  heart() { this.tone({ dur: 0.13, f: 68, f2: 42, v: 0.75 }); this.tone({ at: 0.2, dur: 0.15, f: 60, f2: 38, v: 0.55 }); }
+  dry() { this.noise({ dur: 0.03, f: 3000, type: 'bandpass', v: 0.25 }); }
+  reload() { for (const [at, f] of [[0.18, 1800], [0.75, 1300], [1.0, 2600]]) { this.noise({ at, dur: 0.05, f, type: 'bandpass', q: 3, v: 0.4 }); this.tone({ at, dur: 0.04, f: f / 6, type: 'square', v: 0.05 }); } }
+  hit(crit) { this.tone({ dur: 0.05, f: crit ? 1700 : 1050, f2: crit ? 1300 : 800, type: 'triangle', v: crit ? 0.22 : 0.12 }); }
+  impact(pos) { this.noise({ dur: 0.05, f: 2600, type: 'bandpass', q: 2, v: 0.1, pos }); }
+  kill() { this.tone({ dur: 0.08, f: 620, type: 'triangle', v: 0.17 }); this.tone({ at: 0.06, dur: 0.12, f: 930, type: 'triangle', v: 0.17 }); }
+  explode(pos, big = 1) { this.noise({ dur: 0.9 * big, f: 1500, f2: 60, v: 0.85, pos }); this.tone({ dur: 0.55 * big, f: 120, f2: 28, v: 0.8, pos }); this.noise({ dur: 0.12, f: 5000, v: 0.4, pos }); }
+  spear() { this.noise({ dur: 0.3, f: 900, f2: 4200, type: 'bandpass', q: 2, v: 0.5 }); this.tone({ dur: 0.18, f: 300, f2: 90, type: 'sawtooth', v: 0.14 }); }
+  laser(pos) { this.tone({ dur: 0.14, f: 900, f2: 210, type: 'sawtooth', v: 0.13, pos }); this.noise({ dur: 0.06, f: 3000, v: 0.12, pos }); }
+  charge(pos) { this.tone({ dur: 0.38, f: 260, f2: 980, type: 'sine', v: 0.09, pos }); }
+  hurt() { this.tone({ dur: 0.2, f: 190, f2: 70, type: 'sawtooth', v: 0.26 }); this.noise({ dur: 0.12, f: 900, v: 0.35 }); }
+  step(run) { this.noise({ dur: 0.06, f: 420, f2: 120, v: run ? 0.2 : 0.13 }); }
+  jump() { this.noise({ dur: 0.12, f: 500, f2: 1100, type: 'bandpass', v: 0.14 }); }
+  land() { this.noise({ dur: 0.11, f: 380, f2: 80, v: 0.38 }); }
+  skid() { this.noise({ dur: 0.15, f: 1500, f2: 420, type: 'bandpass', q: 1.4, v: 0.26 }); }
+  dash() { this.noise({ dur: 0.28, f: 700, f2: 2400, type: 'bandpass', q: 1.2, v: 0.32 }); }
+  pickup() { [523, 659, 880].forEach((f, i) => this.tone({ at: i * 0.06, dur: 0.14, f, type: 'triangle', v: 0.16 })); }
+  ui() { this.tone({ dur: 0.05, f: 680, type: 'triangle', v: 0.13 }); }
+  wave() { [147, 147, 220].forEach((f, i) => this.tone({ at: i * 0.17, dur: 0.32, f, type: 'sawtooth', v: 0.15 })); }
+  roar(pos) { this.tone({ dur: 1.3, f: 90, f2: 38, type: 'sawtooth', v: 0.5, pos }); this.noise({ dur: 1.2, f: 700, f2: 120, v: 0.45, pos }); }
+  win() { [392, 494, 587, 784].forEach((f, i) => this.tone({ at: i * 0.15, dur: 0.55, f, type: 'triangle', v: 0.2 })); }
+  lose() { [294, 233, 175, 117].forEach((f, i) => this.tone({ at: i * 0.22, dur: 0.6, f, type: 'sawtooth', v: 0.13 })); }
+
+  /** Jang shiddatiga moslashadigan oddiy musiqa */
+  update(playing, intensity) {
+    const c = this.ctx; if (!c) return;
+    this.intensity += (intensity - this.intensity) * 0.02;
+    if (!playing) { this.next = 0; return; }
+    if (!this.next || this.next < c.currentTime - 0.5) this.next = c.currentTime + 0.05;
+    while (this.next < c.currentTime + 0.12) {
+      const at = Math.max(0, this.next - c.currentTime), b = this.beat++, s = b % 16, bar = Math.floor(b / 16) % 4, out = this.music, I = this.intensity;
+      const root = [55, 55, 65.4, 49][bar];
+      if (s % 2 === 0 || I > 0.6) this.tone({ at, dur: 0.16, f: root * (s % 8 === 6 ? 1.5 : 1), type: 'sawtooth', v: 0.18 + I * 0.1, out });
+      if (s % 4 === 0) this.tone({ at, dur: 0.16, f: 130, f2: 38, v: 0.3 + I * 0.45, out });
+      if (I > 0.25 && s % 8 === 4) this.noise({ at, dur: 0.14, f: 1900, type: 'bandpass', v: 0.4 * I, out });
+      if (I > 0.4) this.noise({ at, dur: 0.035, f: 7500, type: 'highpass', v: s % 2 ? 0.05 : 0.11, out });
+      if (s === 0) for (const m of [2, 2.4, 3]) this.tone({ at, dur: 1.9, f: root * m, type: 'triangle', v: 0.085, out });
+      this.next += 60 / 122 / 4;
+    }
+  }
+}

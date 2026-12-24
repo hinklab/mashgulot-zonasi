@@ -1,0 +1,82 @@
+const $ = (id) => document.getElementById(id);
+const num = (n) => Math.round(n).toLocaleString('ru');
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+const ICONS = {
+  dmg: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM12 11.5v1',
+  hp: 'M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5c-4.4-1.6-7.5-4.9-7.5-9.5V6zM12 8.5v6M9 11.5h6',
+  reload: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4M12 8v4.2l2.8 1.8',
+};
+const NEXT = { 2: 'otuvchi robotlar qo\u2018shiladi', 3: 'dronlar qo\u2018shiladi', 4: 'dushmanlar yanada ko\u2018p', 5: 'oxirgi jang, boss keladi' };
+const SCREENS = ['menu', 'settings', 'confirm', 'paused', 'upgrade', 'end'];
+export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+
+/** Jangdan tashqari ekranlar: menyu, sozlamalar, pauza, tasdiqlash, kuchaytirish, natija */
+export class Screens {
+  constructor(g) {
+    this.g = g; this.name = ''; this.safeT = 0; this.back = null;
+    const on = (id, f) => { $(id).onclick = f; };
+    on('play', () => g.start()); on('resume', () => g.resume()); on('again', () => g.start()); on('tomenu', () => g.toMenu());
+    on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
+    on('restart', () => this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start())); on('quit', () => this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu()));
+    on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { g.noFull = !!document.fullscreenElement; return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()?.catch(() => {})); });
+    $('full').hidden = !document.fullscreenEnabled; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
+    document.querySelectorAll('[data-set]').forEach((i) => {
+      const k = i.dataset.set; i.addEventListener('input', () => { g.setSetting(k, i.type === 'checkbox' ? i.checked : +i.value); this.#sync(); });
+      if (k === 'vol') i.addEventListener('change', () => { g.audio.init(); g.audio.ui(); });      // yangi balandlikni eshittirish
+    });
+    // Otib yoki tugma bosib turgan paytda ochilgan ekranda tasodifiy tanlov bo'lmasin
+    document.addEventListener('click', (e) => { if (e.isTrusted && this.#guarded()) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (e.target.closest?.('button')) g.audio.ui(); }, true);
+    for (const id of ['keys', 'keysT']) { const c = $(id).cloneNode(true); c.removeAttribute('id'); $('pkeys').append(c); } this.#sync();
+  }
+  #guarded() { return (this.name === 'upgrade' || this.name === 'end') && performance.now() < this.safeT; }
+  #sync() {
+    const s = this.g.settings; document.querySelectorAll('[data-set]').forEach((i) => { const v = s[i.dataset.set]; if (i.type === 'checkbox') i.checked = v; else { i.value = v; i.style.setProperty('--p', ((v - i.min) / (i.max - i.min)) * 100 + '%'); } });
+    $('oSens').textContent = s.sens.toFixed(2).replace('.', ',') + '\u00d7'; $('oVol').textContent = s.vol ? Math.round(s.vol * 100) + '%' : 'O\u2018chiq';
+  }
+  show(name, focus) {
+    this.name = document.body.dataset.screen = name; for (const s of SCREENS) $(s).hidden = s !== name; if (name === 'play') { document.activeElement?.blur?.(); return; }
+    if (name === 'upgrade' || name === 'end') this.safeT = performance.now() + 600;
+    const s = $(name); s.scrollTop = 0; (focus || s.querySelector('[data-first]') || s.querySelector('button'))?.focus({ preventScroll: true });
+    if (name === 'menu') this.#best(); if (name === 'paused') this.#run();
+  }
+  /** Ustiga ochiladigan ekran; yopilganda fokus uni ochgan tugmaga qaytadi */
+  #over(name) { this.back = { name: this.name, focus: document.activeElement }; this.show(name); }
+  close() { const b = this.back; if (b) { this.back = null; this.show(b.name, b.focus); } }
+  settings() { this.#over('settings'); }
+  confirm(title, yes, f) { $('cT').textContent = title; $('cyes').textContent = yes; $('cyes').onclick = () => { this.back = null; f(); }; this.#over('confirm'); }
+
+  key(e) {
+    const act = document.activeElement, c = e.code;
+    if (e.repeat && (c === 'Space' || c === 'Enter')) { e.preventDefault(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); return; }
+    const d = this.name === 'upgrade' && /^(?:Digit|Numpad)([123])$/.exec(c); if (d) { if (!this.#guarded()) $('cards').children[d[1] - 1]?.click(); return; }
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[c]; if (!step || (act?.type === 'range' && /Left|Right/.test(c))) return;
+    const list = [...$(this.name).querySelectorAll('button, input')].filter((b) => b.offsetParent); if (!list.length) return;
+    e.preventDefault(); const i = list.indexOf(act); list[i < 0 ? 0 : (i + step + list.length) % list.length].focus();
+  }
+
+  #best() { const b = this.g.best, i = this.g.bestInfo; $('best').textContent = b ? `Rekord: ${num(b)} ochko` + (i ? ` \u2022 ${i.win ? 'g\u2018alaba' : i.wave + '-to\u2018lqin'} \u2022 ${i.time}` : '') : 'Hali rekord yo\u2018q. Birinchisini o\u2018rnating.'; }
+  #stats(box, rows) { box.replaceChildren(...rows.map(([k, v]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', k)); return d; })); }
+  #run() {
+    const g = this.g; this.#stats($('pstats'), [['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
+    const u = g.upgradeList().filter((x) => x.n); $('pups').textContent = u.length ? 'Kuchaytirishlar: ' + u.map((x) => x.name + (x.n > 1 ? ` \u00d7${x.n}` : '')).join(', ') : '';
+  }
+  upgrades(list, wave, cb) {
+    $('upS').textContent = `Keyingi: ${wave + 1}-to\u2018lqin, ${NEXT[wave + 1]}`;
+    $('cards').replaceChildren(...list.map((u, i) => {
+      const b = el('button', 'card'), top = el('span', 'ctop'), rows = el('span', 'crows'); if (!i) b.dataset.first = '';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(svg.namespaceURI, 'path'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[u.icon]); svg.append(p);
+      const k = el('kbd', '', i + 1); k.setAttribute('aria-hidden', 'true'); top.append(svg, k);
+      for (const [name, from, to] of u.rows) { const r = el('span', 'crow'), v = el('span', 'cval'); v.append(el('i', '', from), ' \u2192 ', el('b', '', to)); r.append(el('span', '', name), v); rows.append(r); }
+      b.append(top, el('strong', '', u.name), rows, el('small', '', u.n ? `Olingan: ${u.n} marta` : 'Yangi')); b.onclick = () => cb(u); return b;
+    }));
+  }
+  end(win, s) {
+    const t = this.g.touch.on;
+    $('end').className = 'screen center ' + (win ? 'win' : 'lose'); $('endT').textContent = win ? 'G\u2018alaba!' : 'Mag\u2018lubiyat'; $('endS').textContent = win ? 'Zavod tozalandi, boss yo\u2018q qilindi.' : `${s.wave}-to\u2018lqinda to\u2018xtadingiz.`;
+    $('endN').textContent = num(s.score); $('endR').textContent = s.record ? (s.prev ? `Yangi rekord! Avvalgisidan ${num(s.score - s.prev)} ochko ko\u2018p` : 'Birinchi rekordingiz!') : !s.prev ? '' : `Rekordgacha ${num(s.prev - s.score)} ochko qoldi`; $('endR').classList.toggle('rec', s.record);
+    $('pips').setAttribute('aria-label', `5 to\u2018lqindan ${win ? 5 : Math.max(0, s.wave - 1)} tasi tozalandi`); $('pips').replaceChildren(...[1, 2, 3, 4, 5].map((n) => el('i', win || n < s.wave ? 'ok' : n === s.wave ? 'stop' : '', n)));
+    this.#stats($('stats'), [['Yo\u2018q qilingan', s.kills], ['Aniqlik', s.acc + '%'], ['Vaqt', s.time]]);
+    $('endTip').hidden = win; $('endTip').textContent = 'Maslahat: ' + (s.wave === 5 ? 'bossning ko\u2018k yadrosi va boshiga oting, qizil doiralardan chiqib keting.' : s.acc < 25 ? (t ? 'nishon tugmasini yoqib oting, shunda' : 'o\u2018ng tugmani bosib nishonga oling, shunda') + ' o\u2018qlar aniqroq tegadi.' : s.wave >= 3 ? `nayzani${t ? '' : ' (Q)'} to\u2018plangan robotlarga oting, qizil bochkalarni ham portlating.` : `zarbadan ${t ? 'dumalash tugmasi' : 'C'} bilan qoching, jon kamaysa xaritadagi yashil belgiga boring.`);
+  }
+}
