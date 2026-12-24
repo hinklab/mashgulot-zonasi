@@ -10,7 +10,11 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/player.js | Harakat, kamera, otish |
 | src/moves.js | Parkur: to'siqdan oshish va sirpanish pozalari |
 | src/weapons.js | Qurollar (`WEAPONS`) va kuchaytirishlar (`UPGRADES`): zarar, o'qdon, tezlik |
-| src/enemies.js | Robotlar va boss (jon, tezlik: `TYPES`) |
+| src/enemies.js | Robotlar va bossning aqli, parchalanishi (jon, tezlik: `TYPES`) |
+| src/robots.js | Robotlar modellari va qadami |
+| src/shade.js | Materiallar: normal xarita, yeyilgan qirralar, nam zamin |
+| src/sky.js | Osmon, oy, aks etuvchi muhit, havodagi zarralar |
+| src/render.js | Porlash (bloom) va rang uyg'unligi |
 | src/world.js | Xarita, to'qnashuv, yo'l topish |
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |

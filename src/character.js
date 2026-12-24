@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Builder, Limb, V, rbox, cyl, sph, torus, tube, canvasTex, seeded, damp, lerp, clamp, smooth, Spring } from './util.js';
+import { addRim } from './shade.js';
 import { VAULTS, SLIDE, kf } from './moves.js';
 
 // Model +Z tomonga qaragan; o'ng qo'l -X tomonda. Balandligi ~2 m (shoxlar bilan ~2.3 m).
@@ -14,7 +15,7 @@ function materials() {
     }
   });
   weave.repeat.set(5, 3);
-  const std = (o) => new THREE.MeshStandardMaterial(o);
+  const std = (o) => addRim(new THREE.MeshStandardMaterial(o), 0x6f9ce8, 0.3);
   return {
     cloth: std({ map: weave, bumpMap: weave, bumpScale: 0.6, color: 0x3b4553, roughness: 0.92, emissive: 0x2a3648, emissiveIntensity: 0.4 }),
     tail: std({ color: 0x323d4c, roughness: 0.75, emissive: 0x2a3648, emissiveIntensity: 0.35 }),

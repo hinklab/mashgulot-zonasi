@@ -35,7 +35,10 @@ export class Effects {
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.3, 'rgba(8,8,10,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); hg.fillStyle = gr; hg.fillRect(0, 0, 64, 64);
     this.hm = this.#inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), MAXH); this.hi = 0;
     // Dushman o'qlari
-    this.bm = this.#inst(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 0.14, 0.04), fog: false }), MAXB);
+    this.bm = this.#inst(new THREE.SphereGeometry(1, 14, 10), new THREE.ShaderMaterial({
+      vertexShader: 'varying float f;void main(){vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);f=abs(dot(normalize(mat3(modelViewMatrix)*mat3(instanceMatrix)*normal),normalize(-m.xyz)));gl_Position=projectionMatrix*m;}',
+      fragmentShader: 'varying float f;void main(){float k=clamp(f,0.,1.);gl_FragColor=vec4(mix(vec3(.9,.03,.01),vec3(4.2,1.5,.6),pow(k,3.5)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    }), MAXB);
     // Tracer, chaqnash, halqa
     const tg = new THREE.CylinderGeometry(0.014, 0.014, 1, 5); tg.rotateX(Math.PI / 2); tg.translate(0, 0, 0.5);
     this.tr = Array.from({ length: 30 }, () => this.#mesh(tg, add({ color: new THREE.Color(2.6, 1.7, 0.7) }))); this.ti = 0;
@@ -48,6 +51,8 @@ export class Effects {
     // Zarba belgisi (boss raketalari)
     const mg = new THREE.CircleGeometry(1, 40); mg.rotateX(-Math.PI / 2);
     this.marks = Array.from({ length: 10 }, () => this.#mesh(mg, add({ color: 0xff2a10, opacity: 0.35 })));
+    // Otuvchi robotning nishon chizig'i (otishdan oldin ogohlantiradi)
+    this.st = Array.from({ length: 8 }, () => this.#mesh(tg, add({ color: new THREE.Color(2.4, 0.16, 0.05) }))); this.sn = 0;
     this.muzzleLight = new THREE.PointLight(0xffb45a, 0, 9, 1.8); this.boomLight = new THREE.PointLight(0xff8a3a, 0, 24, 1.6); scene.add(this.muzzleLight, this.boomLight);
   }
   #inst(g, m, n) { const i = new THREE.InstancedMesh(g, m, n); i.frustumCulled = false; for (let k = 0; k < n; k++) i.setMatrixAt(k, ZERO); this.scene.add(i); return i; }
@@ -72,13 +77,15 @@ export class Effects {
   tracer(a, b, col = null, life = 0.07) {
     const m = this.tr[this.ti]; this.ti = (this.ti + 1) % this.tr.length; m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, Math.max(0.1, a.distanceTo(b))); m.visible = true; m.userData.l = m.userData.L = life; col ? m.material.color.setRGB(...COLORS[col]) : m.material.color.setRGB(2.6, 1.7, 0.7);
   }
+  /** Shu kadrda ko'rinadigan nishon chizig'i, k = 0..1 kuchi */
+  sight(a, b, k) { const m = this.st[this.sn]; if (!m) return; this.sn++; m.position.copy(a); m.lookAt(b); m.scale.set(0.45 + k * 0.5, 0.45 + k * 0.5, Math.max(0.1, a.distanceTo(b))); m.material.opacity = 0.1 + 0.45 * k * k; m.visible = true; }
   /** Siniq chaqmoq chizig'i */
   bolt(a, b) {
     let p = a; const w = Math.min(0.5, a.distanceTo(b) * 0.12);
     for (let i = 1; i <= 4; i++) { const q = i === 4 ? b : V().lerpVectors(a, b, i / 4).add(_v.set(rand(-w, w), rand(-w, w), rand(-w, w))); this.tracer(p, q, 'blue', 0.16); p = q; }
     this.flash(b, 0.9, 'blue', 0.12); this.burst(b, 8, 4, 'blue', { life: 0.3, size: 0.1 });
   }
-  muzzle(pos) { this.flash(pos, 0.75, 'spark', 0.05); this.muzzleLight.position.copy(pos); this.muzzleLight.intensity = 26; }
+  muzzle(pos) { this.flash(pos, 0.55, 'spark', 0.05); this.muzzleLight.position.copy(pos); this.muzzleLight.intensity = 8; }
   hole(pos, n) {
     _q.setFromUnitVectors(_z, n); _m.compose(_v.copy(pos).addScaledVector(n, 0.012), _q, _s.setScalar(rand(0.12, 0.2)));
     this.hm.setMatrixAt(this.hi, _m); this.hm.instanceMatrix.needsUpdate = true; this.hi = (this.hi + 1) % MAXH;
@@ -98,7 +105,7 @@ export class Effects {
     this.flash(pos, r * 2.6, col, 0.16); this.ring(_s.copy(pos).setY(Math.max(0.06, pos.y - 0.4)).clone(), r * 1.2, col);
     this.burst(pos, 34, r * 3.2, col, { life: 0.55, size: r * 0.2, grav: 2, drag: 3.5 }); this.burst(pos, 26, r * 5, 'spark', { life: 0.6, size: 0.09 });
     this.burst(pos, 14, r * 1.2, 'haze', { jit: r * 0.3, life: 1.5, size: r * 0.5, grav: -1.6, grow: 1.4, drag: 1.5 }); this.debris(pos, 9, 8);
-    this.boomLight.position.copy(pos).y += 0.6; this.boomLight.intensity = 150;
+    this.boomLight.position.copy(pos).y += 0.6; this.boomLight.intensity = 80;
   }
   addShake(v) { this.shake = Math.min(1, this.shake + v); }
   setBullets(list) {
@@ -113,6 +120,7 @@ export class Effects {
   reset() { for (const p of this.p) p.l = 0; for (const d of this.d) d.l = 0; for (let i = 0; i < MAXH; i++) this.hm.setMatrixAt(i, ZERO); this.hm.instanceMatrix.needsUpdate = true; this.shake = 0; }
 
   update(dt) {
+    for (let i = this.sn; i < this.st.length; i++) this.st[i].visible = false; this.sn = 0;
     this.shake = damp(this.shake, 0, 5, dt);
     this.muzzleLight.intensity = damp(this.muzzleLight.intensity, 0, 38, dt); this.boomLight.intensity = damp(this.boomLight.intensity, 0, 9, dt);
     const P = this.pg.attributes.position, C = this.pg.attributes.color, S = this.pg.attributes.size;

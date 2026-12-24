@@ -23,7 +23,7 @@ export class Ghosts {
   update(dt) {
     if (!this.group.visible) return; let any = false;
     for (let i = 0; i < N; i++) { const was = this.life[i] > 0; this.life[i] = Math.max(0, this.life[i] - dt); if (!was) continue; any = true; const q = this.life[i] / LIFE, k = Math.min(1, (1 - q) / 0.28) * q * this.pow[i];        // avval yo'q, orqada qolgach paydo bo'ladi
-      _c.setRGB(0.05 * k, 0.26 * k, 0.72 * k); for (const [, m] of this.parts) { m.setColorAt(i, _c); m.instanceColor.needsUpdate = true; if (!this.life[i]) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } } }
+      _c.setRGB(0.012 * k, 0.07 * k, 0.24 * k); for (const [, m] of this.parts) { m.setColorAt(i, _c); m.instanceColor.needsUpdate = true; if (!this.life[i]) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } } }
     this.group.visible = any;
   }
 }

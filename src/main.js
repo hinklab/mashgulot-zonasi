@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import './style.css';
 import { World } from './world.js';
+import { buildEnv } from './sky.js';
+import { Post } from './render.js';
 import { Player } from './player.js';
-import { Enemy, prewarm } from './enemies.js';
+import { Enemy, prewarm, updateWrecks } from './enemies.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
@@ -20,15 +21,15 @@ const _d = V(), _a = V(), _b = V();
 
 class Game {
   constructor() {
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.low = matchMedia('(pointer: coarse)').matches; const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.low, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.getElementById('view').append(r.domElement);
-    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220); this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.42;
-    this.low = matchMedia('(pointer: coarse)').matches; this.settings = { ...DEFAULTS, ...store.get('settings', {}) }; this.best = store.get('best', 0); this.bestInfo = store.get('bestInfo', null);
-    this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene); this.fx = new Effects(this.scene, r); this.player = new Player(this); this.audio.listener = this.player.pos; if (this.low) { this.world.sun.shadow.mapSize.set(1024, 1024); this.fx.few = 0.6; }
-    this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = [];
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(64, 1, 0.08, 220); this.scene.environment = buildEnv(r); this.scene.environmentIntensity = 0.75; this.post = new Post(r, this.low);
+    this.settings = { ...DEFAULTS, ...store.get('settings', {}) }; this.best = store.get('best', 0); this.bestInfo = store.get('bestInfo', null);
+    this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); this.fx = new Effects(this.scene, r); this.player = new Player(this); this.audio.listener = this.player.pos; if (this.low) { this.world.sun.shadow.mapSize.set(1024, 1024); this.fx.few = 0.6; }
+    this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
     this.#pickupModels(); this.state = 'menu'; this.time = 0; this.pr = Math.min(devicePixelRatio, 1.25); this.slowT = 0; this.fps = 60;
     this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.scr = new Screens(this); this.touch = new Touch(this); this.#events();
-    this.resize(); const done = prewarm(this.scene); r.compile(this.scene, this.camera); r.render(this.scene, this.camera); done(); this.scr.show('menu'); document.body.classList.add('ready');
+    this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.draw(); done(); this.scr.show('menu'); document.body.classList.add('ready');
     let last = performance.now(); r.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); last = now; this.frame(dt); });
   }
   #pickupModels() {
@@ -38,7 +39,7 @@ class Game {
   }
   addPickup(x, z, kind, temp = false) { const mesh = this.proto[kind].clone(); this.scene.add(mesh); this.pickups.push({ x, z, y: this.world.ground(x, z, 0.3, 3), kind, mesh, on: true, t: 0, temp, life: 22 }); }
   #reset() {
-    for (const e of this.enemies) e.dispose(); for (const p of this.pickups) this.scene.remove(p.mesh); this.enemies.length = this.shots.length = this.strikes.length = this.waves.length = this.queue.length = this.pickups.length = this.fuses.length = this.booms.length = 0;
+    for (const e of this.enemies) e.dispose(); for (const w of this.wrecks) w.dispose(); this.wrecks.length = 0; for (const p of this.pickups) this.scene.remove(p.mesh); this.enemies.length = this.shots.length = this.strikes.length = this.waves.length = this.queue.length = this.pickups.length = this.fuses.length = this.booms.length = 0;
     this.world.resetBarrels(); for (const [x, z, k] of this.world.pickupSpots) this.addPickup(x, z, k); this.player.reset(); this.fx.reset(); Object.assign(this, { score: 0, kills: 0, wave: 0, combo: 0, comboT: 0, playT: 0, waveT: 3, spawnT: 0, between: true, flowT: 0, endT: 0, upT: 0, ended: false, slow: 1, ups: {} });
   }
 
@@ -78,7 +79,7 @@ class Game {
     addEventListener('wheel', (e) => { if (this.state === 'play' && !this.touch.on && e.deltaY) I.cycle = Math.sign(e.deltaY); }, { passive: true });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
   }
-  resize() { const { clientWidth: w, clientHeight: h } = document.documentElement; this.hold = !!this.touch?.on && h > w && w < 700; this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.pm.uniforms.h.value = h * this.pr * 0.9; }
+  resize() { const { clientWidth: w, clientHeight: h } = document.documentElement; this.hold = !!this.touch?.on && h > w && w < 700; this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h); this.post.size(w * this.pr, h * this.pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.pm.uniforms.h.value = h * this.pr * 0.9; }
   /** FPS pasaysa tasvir aniqligini kamaytiradi; foyda bermasa (ekran chastotasi past) qaytarib qo'yadi */
   #quality(dt) {
     if (dt > 0.25 || document.hidden || this.qLock) return;
@@ -88,7 +89,7 @@ class Game {
     this.slowT = 0;
     if (this.qFps && this.fps < this.qFps * 1.08) { this.pr = this.qPr; this.qLock = true; this.resize(); return; }
     if (this.low && !this.cut && this.pr < 0.9) { this.cut = true; this.qFps = 0; this.world.sun.castShadow = false; this.world.lampLights.forEach((l) => (l.visible = false)); return; }
-    if (this.pr <= 0.65) { this.qLock = true; return; }
+    if (this.pr <= 0.65) { if (this.low && this.post.on) this.post.on = false; else this.qLock = true; return; }
     this.qFps = this.fps; this.qPr = this.pr; this.pr = Math.max(0.65, this.pr - 0.2); this.resize();
   }
 
@@ -96,8 +97,9 @@ class Game {
     this.time += dt; if (this.state === 'play' && !this.hold) this.step(dt * this.slow); else { this.inp.dx = this.inp.dy = 0; }
     if (this.state === 'menu') this.#menuCam(dt); else if (this.state === 'play') this.player.updateCamera(dt, this.camera);
     if (this.state !== 'paused') this.fx.update(this.state === 'play' ? dt * this.slow : dt);
-    this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(this.state === 'play' && !this.ended, this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.renderer.render(this.scene, this.camera);
+    this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(this.state === 'play' && !this.ended, this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw();
   }
+  draw() { this.post.render(this.scene, this.camera); }
   #menuCam(dt) {
     const p = this.player, a = 0.42 + Math.sin(this.time * 0.22) * 0.5; p.facing = 0; p.char.root.position.set(0, 0, 13); p.char.root.rotation.y = 0; p.char.root.visible = true; p.char.update(dt, {});
     const wide = innerWidth > innerHeight, off = wide ? -0.95 : 0, c = this.camera; c.position.set(Math.sin(a) * 4.3, 1.35, 13 + Math.cos(a) * 4.3); c.lookAt(Math.cos(a) * off, 1.15, 13 - Math.sin(a) * off); if (c.fov !== 42) { c.fov = 42; c.updateProjectionMatrix(); }
@@ -110,7 +112,7 @@ class Game {
     if (this.bot) this.bot(I, dt);
     this.playT += dt; this.player.update(dt, I); I.dx = I.dy = 0; I.firePressed = I.jumpPressed = I.rollPressed = I.reloadPressed = I.spearPressed = false; I.weapon = -1; I.cycle = 0;
     if ((this.flowT -= dt) <= 0) { this.flowT = 0.2; this.world.updateFlow(this.player.pos); }
-    for (const e of [...this.enemies]) if (!e.dead) e.update(dt); this.#separate(); this.#shots(dt); this.#hazards(dt); this.#pickups(dt);
+    for (const e of [...this.enemies]) if (!e.dead) e.update(dt); updateWrecks(this, dt); this.#separate(); this.#shots(dt); this.#hazards(dt); this.#pickups(dt);
     if ((this.comboT -= dt) <= 0) this.combo = 0; this.#waves(dt); this.ui.update(dt); T.update(this.player);
     if (this.ended && (this.endT -= dt) <= 0) this.#finish();
     else if (this.upT > 0 && (this.upT -= dt) <= 0 && !this.ended) this.offerUpgrade();
@@ -136,7 +138,7 @@ class Game {
   strike(p, r, t, dmg) { p.x = clamp(p.x, -29, 29); p.z = clamp(p.z, -29, 29); p.y = this.world.ground(p.x, p.z, 0.3, p.y + 0.5); this.strikes.push({ p, r, t, T: t, dmg }); }
   #hazards(dt) {
     const P = this.player; for (let i = this.waves.length - 1; i >= 0; i--) { const w = this.waves[i]; w.r += 13 * dt; const d = Math.hypot(P.pos.x - w.p.x, P.pos.z - w.p.z); if (!w.hit && Math.abs(d - w.r) < 0.7 && P.pos.y < w.p.y + 0.55) { w.hit = true; if (P.hurt(w.dmg, w.p)) { P.vel.y = 6; } } if (w.r > w.R) this.waves.splice(i, 1); }
-    for (let i = this.strikes.length - 1; i >= 0; i--) { const s = this.strikes[i]; s.t -= dt; if (s.t < 0.35) this.fx.emit(_a.copy(s.p).setY(s.p.y + s.t * 60), _b.set(0, 0, 0), 0.25, 0.7, 'fire'); if (s.t <= 0) { this.strikes.splice(i, 1); this.explode(s.p.clone().setY(s.p.y + 0.3), s.r, s.dmg, 'enemy'); } }
+    for (let i = this.strikes.length - 1; i >= 0; i--) { const s = this.strikes[i]; s.t -= dt; if (s.t < 0.35 && !s.quiet) this.fx.emit(_a.copy(s.p).setY(s.p.y + s.t * 60), _b.set(0, 0, 0), 0.25, 0.7, 'fire'); if (s.t <= 0) { this.strikes.splice(i, 1); if (!s.quiet) this.explode(s.p.clone().setY(s.p.y + 0.3), s.r, s.dmg, 'enemy'); } }
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t -= dt; if (b.t <= 0) { this.booms.splice(i, 1); this.explode(b.p, 3.8, 60 * P.dmgK, 'boom'); } }
     for (let i = this.fuses.length - 1; i >= 0; i--) { const f = this.fuses[i]; f.t -= dt; if (f.t <= 0) { this.fuses.splice(i, 1); if (f.b.alive) { this.world.removeBarrel(f.b); this.explode(V(f.b.x, 0.7, f.b.z), 5, 95, 'barrel'); } } }
   }
@@ -157,11 +159,11 @@ class Game {
   }
   damageBarrel(b, d, delay = 0.05) { if (!b.alive || b.hp <= 0) return; b.hp -= d; if (b.hp <= 0) this.fuses.push({ b, t: delay }); }
   damageEnemy(e, dmg, crit, dir, push = 1.6) {
-    if (e.dead) return; e.hp -= dmg; e.flash = 1; if (e.type !== 'boss') e.push.addScaledVector(dir, push).setY(0); const kill = e.hp <= 0; this.ui.hit(crit, kill); this.audio.hit(crit); if (!kill) return;
+    if (e.dead) return; e.hp -= dmg; e.hurt(dir, dmg, crit); if (e.type !== 'boss') e.push.addScaledVector(dir, push).setY(0); const kill = e.hp <= 0; this.ui.hit(crit, kill); this.audio.hit(crit); if (!kill) return;
     e.dead = true; this.kills++; this.combo++; this.comboT = 4; const pts = Math.round(e.T.score * (1 + Math.min(this.combo - 1, 10) * 0.1) * (crit ? 1.25 : 1)); this.score += pts; this.audio.kill(); const P = this.player; if (P.leech && !P.dead && P.hp < P.maxHp) { const h = Math.min(P.leech, P.maxHp - P.hp); P.hp += h; this.ui.float('+' + Math.ceil(h), 'heal'); } this.ui.feed(`${NAMES[e.type]}${crit ? ' \u2022 aniq zarba' : ''}  +${pts}`);
-    const c = e.center(); this.fx.explosion(c, e.type === 'boss' ? 6 : 1.5); this.fx.debris(c, e.type === 'boss' ? 50 : 7, 7, e.type === 'boss' ? 0.5 : 0.24); this.audio.explode(c, e.type === 'boss' ? 2 : 0.55); e.dispose(); this.enemies.splice(this.enemies.indexOf(e), 1);
+    const c = e.center(); this.fx.explosion(c, e.type === 'boss' ? 6 : 1.5); this.fx.debris(c, e.type === 'boss' ? 40 : 5, 6, e.type === 'boss' ? 0.3 : 0.13); this.audio.explode(c, e.type === 'boss' ? 2 : 0.55); e.wreck(dir, 2.2 + Math.min(4, push * 0.6)); this.enemies.splice(this.enemies.indexOf(e), 1);
     if (e.type !== 'boss' && Math.random() < P.boom) this.booms.push({ p: c.clone(), t: 0.12 });
-    if (e.type === 'boss') { this.booms.length = 0; this.fx.addShake(1); this.slow = 0.35; this.queue.length = 0; this.shots.length = this.strikes.length = this.waves.length = 0; for (const o of [...this.enemies]) { o.dead = true; this.fx.explosion(o.center(), 1.5); o.dispose(); } this.enemies.length = 0; this.ended = 'win'; this.endT = 1.3; this.player.invuln = 99; return; }
+    if (e.type === 'boss') { this.booms.length = 0; this.fx.addShake(1); this.slow = 0.35; this.queue.length = 0; this.shots.length = this.strikes.length = this.waves.length = 0; for (const o of [...this.enemies]) { o.dead = true; this.fx.explosion(o.center(), 1.5); o.wreck(_d.set(rand(-1, 1), 0, rand(-1, 1)), 3); } this.enemies.length = 0; this.ended = 'win'; this.endT = 1.3; this.player.invuln = 99; return; }
     const need = this.player.hp < this.player.maxHp * 0.4; if (this.pickups.filter((x) => x.temp).length < 4 && Math.random() < (need ? 0.28 : 0.18)) this.addPickup(clamp(e.pos.x, -28, 28), clamp(e.pos.z, -28, 28), need || (this.player.reserve > 90 && Math.random() < 0.5) ? 'hp' : 'ammo', true);
   }
   #pickups(dt) {
