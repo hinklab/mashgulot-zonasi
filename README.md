@@ -19,6 +19,7 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/world.js | Xarita, to'qnashuv, yo'l topish |
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |
+| src/gyro.js | Giroskop: telefonni burib nishonga olish |
 | src/ui.js | Jang paytidagi ko'rsatkichlar |
 | src/screens.js | Menyu, sozlamalar, pauza, kuchaytirish, natija |
 | src/effects.js, audio.js | Effektlar, ovoz |

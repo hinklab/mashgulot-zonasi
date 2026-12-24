@@ -21,22 +21,24 @@ export class Screens {
   constructor(g) {
     this.g = g; this.name = ''; this.safeT = 0; this.back = null;
     const on = (id, f) => { $(id).onclick = f; };
-    on('play', () => g.start()); on('resume', () => g.resume()); on('again', () => g.start()); on('tomenu', () => g.toMenu());
+    on('play', () => { g.gyro.ask(); g.start(); }); on('resume', () => { g.gyro.ask(); g.resume(); }); on('again', () => g.start()); on('tomenu', () => g.toMenu());
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
     on('restart', () => this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start())); on('quit', () => this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu()));
     on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
     $('full').hidden = !document.fullscreenEnabled; $('addHome').hidden = document.fullscreenEnabled || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
     document.querySelectorAll('[data-set]').forEach((i) => {
-      const k = i.dataset.set; i.addEventListener('input', () => { g.setSetting(k, i.type === 'checkbox' ? i.checked : +i.value); this.#sync(); });
+      const k = i.dataset.set; i.addEventListener('input', () => { g.setSetting(k, i.type === 'checkbox' ? i.checked : i.type === 'radio' ? i.value : +i.value); if (k === 'gyro') g.gyro.ask(); this.#sync(); });
       if (k === 'vol') i.addEventListener('change', () => { g.audio.init(); g.audio.ui(); });      // yangi balandlikni eshittirish
     });
     // Otib yoki tugma bosib turgan paytda ochilgan ekranda tasodifiy tanlov bo'lmasin
     document.addEventListener('click', (e) => { if (e.isTrusted && this.#guarded()) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (e.target.closest?.('button')) g.audio.ui(); }, true);
-    for (const id of ['keys', 'keysT']) { const c = $(id).cloneNode(true); c.removeAttribute('id'); $('pkeys').append(c); } this.#sync();
+    for (const id of ['keys', 'keysT']) { const c = $(id).cloneNode(true); c.removeAttribute('id'); $('pkeys').append(c); } g.gyro.onChange = () => this.#sync(); this.#sync();
   }
   #guarded() { return (this.name === 'upgrade' || this.name === 'end') && performance.now() < this.safeT; }
   #sync() {
-    const s = this.g.settings; document.querySelectorAll('[data-set]').forEach((i) => { const v = s[i.dataset.set]; if (i.type === 'checkbox') i.checked = v; else { i.value = v; i.style.setProperty('--p', ((v - i.min) / (i.max - i.min)) * 100 + '%'); } });
+    const s = this.g.settings; document.querySelectorAll('[data-set]').forEach((i) => { const v = s[i.dataset.set]; if (i.type === 'checkbox') i.checked = v; else if (i.type === 'radio') i.checked = v === i.value; else { i.value = v; i.style.setProperty('--p', ((v - i.min) / (i.max - i.min)) * 100 + '%'); } });
+    const y = this.g.gyro.state; $('oGy').textContent = s.gsens.toFixed(1).replace('.', ',') + '\u00d7'; $('sGy').disabled = s.gyro === 'off'; $('gyF').classList.toggle('off', s.gyro === 'off');
+    $('gyS').textContent = s.gyro === 'off' ? 'Kamera faqat barmoq bilan buriladi' : y === 'none' ? 'Bu qurilmada giroskop topilmadi' : y === 'denied' ? 'Ruxsat berilmadi. Sahifani yangilab, qayta yoqing' : s.gyro === 'aim' ? 'Nishon tugmasi yoqilganda telefonni burib mo\u2018ljalga olasiz' : 'Telefonni bursangiz, kamera ham buriladi';
     $('oSens').textContent = s.sens.toFixed(2).replace('.', ',') + '\u00d7'; $('oVol').textContent = s.vol ? Math.round(s.vol * 100) + '%' : 'O\u2018chiq';
   }
   show(name, focus) {

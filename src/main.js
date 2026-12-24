@@ -11,13 +11,14 @@ import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
 import { Touch } from './touch.js';
+import { Gyro, GYRO_MODE } from './gyro.js';
 import { WEAPONS, UPGRADES } from './weapons.js';
 import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
 
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
 const NAMES = { runner: 'Yuguruvchi robot', shooter: 'Otuvchi robot', drone: 'Dron', boss: 'BOSS' };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('shoxli-ovchi:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('shoxli-ovchi:' + k, JSON.stringify(v)); } catch { /* xotira yopiq bo'lsa ham o'yin ishlaydi */ } } };
-const DEFAULTS = { sens: 1, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+const DEFAULTS = { sens: 1, gyro: GYRO_MODE, gsens: 1.5, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 const _d = V(), _a = V(), _b = V();
 
 class Game {
@@ -29,7 +30,7 @@ class Game {
     this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); if (this.low) { bakeSky(r, this.world.sky); this.blobs = new Blobs(this.scene); } this.fx = new Effects(this.scene, r, this.low); this.player = new Player(this); this.audio.listener = this.player.pos;
     this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
     this.#pickupModels(); this.state = 'menu'; this.time = 0; this.pr = Math.min(devicePixelRatio, 1.25, this.low ? store.get('pr', 1.25) + 0.2 : 9); this.slowT = 0; this.fps = 60;
-    this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.scr = new Screens(this); this.touch = new Touch(this); this.#events();
+    this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.touch = new Touch(this); this.gyro = new Gyro(this); this.scr = new Screens(this); this.#events();
     this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.draw(); done(); this.scr.show('menu'); document.body.classList.add('ready');
     let last = performance.now(); r.setAnimationLoop((now) => { if (this.low && now - last < 10) return;        // 120 Hz ekranda har ikkinchi kadr: batareya va qizish
       const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); last = now; this.frame(dt); });
@@ -63,7 +64,7 @@ class Game {
   /** Brauzer sichqonchani ushlashga ruxsat bermasa (masalan Esc'dan keyin darhol), nima qilishni aytadi */
   #hint() { const h = document.getElementById('lockHint'); h.hidden = this.touch.on || this.state !== 'play' || !!document.pointerLockElement; clearTimeout(this.hintT); this.hintT = setTimeout(() => (h.hidden = true), 5000); }
   resetSettings() { for (const k in DEFAULTS) this.setSetting(k, DEFAULTS[k]); }
-  setSetting(k, v) { this.settings[k] = v; store.set('settings', this.settings); if (k === 'vol') this.audio.setVolume(v); }
+  setSetting(k, v) { this.settings[k] = v; store.set('settings', this.settings); if (k === 'vol') this.audio.setVolume(v); if (k === 'gyro') this.gyro.sync(); }
   #clearInput() { this.keys = {}; Object.assign(this.inp, { dx: 0, dy: 0, fire: false, aim: false, firePressed: false, weapon: -1, cycle: 0, jumpPressed: false, rollPressed: false, reloadPressed: false, spearPressed: false }); this.touch.clear(); }
 
   #events() {
@@ -95,11 +96,13 @@ class Game {
   }
 
   frame(dt) {
-    this.time += dt; if (this.state === 'play' && !this.hold) this.step(dt * this.slow); else { this.inp.dx = this.inp.dy = 0; }
+    this.time += dt; if (this.state === 'play' && !this.hold) { if (this.gyro.read(dt, this.inp, this.player.W.zoom)) this.#gyroTip(); this.step(dt * this.slow); } else { this.inp.dx = this.inp.dy = 0; }
     if (this.state === 'menu') this.#menuCam(dt); else if (this.state === 'play') this.player.updateCamera(dt, this.camera);
     if (this.state !== 'paused') this.fx.update(this.state === 'play' ? dt * this.slow : dt);
     this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(this.state === 'play' && !this.ended, this.between ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw();
   }
+  /** Birinchi marta nishonga olganda giroskop borligini bir martagina aytadi */
+  #gyroTip() { if (this.tipped || this.ui.toastT > 0 || (this.tipped = store.get('gyroTip', false))) return; this.tipped = true; store.set('gyroTip', true); this.ui.toast('GIROSKOP', 'Telefonni burib mo\u2018ljalni to\u2018g\u2018rilang'); }
   draw() { if (this.blobs) this.#lite(); this.post.render(this.scene, this.camera); }
   /** Telefon: qahramonlar tagidagi soya dog'lari; soya xaritasi faqat bochka portlaganda yangilanadi */
   #lite() {

@@ -17,7 +17,7 @@
   <div id="promptC"><span id="prompt"></span></div>
   <svg id="hit" viewBox="0 0 40 40"><path d="M6 6l8 8M34 6l-8 8M6 34l8-8M34 34l-8-8"/></svg>
   <div id="boss" hidden><span>MEXANIK BOSS</span><div class="bar"><div id="bossB"></div></div></div>
-  <div class="tl"><canvas id="map" width="180" height="180"></canvas></div>
+  <div class="tl"><div id="radar"><canvas id="map" width="180" height="180"></canvas><svg viewBox="0 0 180 180" aria-hidden="true"><path d="M90 81l6 16l-6-4l-6 4z"/></svg></div></div>
   <div class="tr"><div class="row"><span>To‘lqin</span><b id="wave">–</b></div><div class="row"><span>Dushman</span><b id="left">0</b></div><div class="row big"><span>Ochko</span><b id="score">0</b></div><em id="combo"></em><div id="feed"></div></div>
   <div class="bl"><div class="hp" id="hpBox"><span id="hpW"></span><div class="hpr"><b id="hpN">100</b><div id="floats"></div></div><div class="bar"><div id="hpG"></div><div id="hpB"></div></div></div></div>
   <div class="br"><div class="sp"><div id="sps"></div><span>Q</span></div><div id="ammo"><div id="guns"></div><b id="mag">30</b><span id="res">150</span><div class="bar"><div id="rlB"></div></div></div></div>
@@ -79,6 +79,8 @@
   <h2 id="setT">Sozlamalar</h2>
   <div class="field"><label for="sSens">Kamera sezgirligi</label><output id="oSens" for="sSens"></output><input id="sSens" type="range" data-set="sens" min="0.3" max="2.5" step="0.05"></div>
   <div class="field"><label for="sVol">Ovoz balandligi</label><output id="oVol" for="sVol"></output><input id="sVol" type="range" data-set="vol" min="0" max="1" step="0.05"></div>
+  <div class="field tk" role="radiogroup" aria-labelledby="gyL" aria-describedby="gyS"><span id="gyL">Giroskop</span><div class="opts"><label><input type="radio" name="gyro" data-set="gyro" value="off"><span>O‘chiq</span></label><label><input type="radio" name="gyro" data-set="gyro" value="aim"><span>Nishonda</span></label><label><input type="radio" name="gyro" data-set="gyro" value="on"><span>Doim</span></label></div><small id="gyS" role="status"></small></div>
+  <div class="field tk" id="gyF"><label for="sGy">Giroskop sezgirligi</label><output id="oGy" for="sGy"></output><input id="sGy" type="range" data-set="gsens" min="0.5" max="4" step="0.1"></div>
   <label class="check tk"><span>Nishonga yordam<small>Otayotganda nishon yaqin robotga tortiladi</small></span><input type="checkbox" role="switch" data-set="assist"></label>
   <label class="check"><span>Kuchli harakat effektlari<small>Kamera silkinishi, og‘ishi va tezlik chiziqlari</small></span><input type="checkbox" role="switch" data-set="motion"></label>
   <div class="two"><button id="full">To‘liq ekran</button><button id="sreset">Asl holatiga</button></div>

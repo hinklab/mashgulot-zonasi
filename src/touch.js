@@ -16,7 +16,7 @@ export class Touch {
     // Orqaga tugmasi to'liq ekranni yopsa, o'yin to'xtab tursin
     document.addEventListener('fullscreenchange', () => { if (this.on && !document.fullscreenElement) g.pause(); });
   }
-  set(on) { if (this.on === on) return; this.on = on; body.classList.toggle('touch', on); this.g.resize?.(); }
+  set(on) { if (this.on === on) return; this.on = on; body.classList.toggle('touch', on); this.g.gyro?.sync(); this.g.resize?.(); }
   clear() { this.ptr.clear(); this.box.querySelectorAll('.down').forEach((b) => b.classList.remove('down')); this.#stick(null); this.aim(false); }
   aim(v) { this.g.inp.aim = v; $('tAim').classList.toggle('on', v); $('tAim').setAttribute('aria-pressed', v); }
 

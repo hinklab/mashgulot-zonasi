@@ -5,7 +5,7 @@ const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#f
 
 export class UI {
   constructor(g) {
-    this.g = g; this.cache = {}; this.mapT = 0; this.hitT = 0; this.toastT = 0; this.map = $('map').getContext('2d'); this.sp = $('speed').getContext('2d'); this.spT = 0; this.#mapBase();
+    this.g = g; this.cache = {}; this.mapT = 0; this.hitT = 0; this.toastT = 0; this.radar = $('map'); this.map = $('map').getContext('2d'); this.sp = $('speed').getContext('2d'); this.spT = 0; this.#mapBase();
   }
   set(id, v, f) { if (this.cache[id] !== v) { this.cache[id] = v; f($(id), v); } }
   text(id, v) { this.set(id, v, (e, x) => (e.textContent = x)); }
@@ -15,12 +15,10 @@ export class UI {
     for (const b of [...this.g.world.colliders].sort((a, d) => a.y1 - d.y1)) { if (b.barrel) continue; x.fillStyle = b.y1 > 2.5 ? '#6d83ad' : b.y1 > 1.5 ? '#465a82' : '#33456a'; x.fillRect((b.x0 + 30) * 6, (b.z0 + 30) * 6, (b.x1 - b.x0) * 6, (b.z1 - b.z0) * 6); }
   }
   #drawMap() {
-    const x = this.map, g = this.g, p = g.player, S = 180, k = 3.4; x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(90, 90, 87, 0, 7); x.clip(); x.fillStyle = '#0b1120'; x.fillRect(0, 0, S, S);
-    // Oldinga yo'nalish yuqorida: xarita o'yinchi bilan aylanadi
-    x.translate(90, 90); x.rotate(p.yaw + Math.PI); x.translate(-p.pos.x * k, -p.pos.z * k); x.drawImage(this.base, -30 * k, -30 * k, 60 * k, 60 * k);
+    const x = this.map, g = this.g, p = g.player, S = 180, k = 3.4; x.clearRect(0, 0, S, S); x.save(); x.fillStyle = '#0b1120'; x.fillRect(0, 0, S, S);
+    x.translate(90, 90); x.translate(-p.pos.x * k, -p.pos.z * k); x.drawImage(this.base, -30 * k, -30 * k, 60 * k, 60 * k);
     const dot = (o, c, r) => { x.fillStyle = c; x.beginPath(); x.arc(o.x * k, o.z * k, r, 0, 7); x.fill(); };
     for (const b of g.world.barrels) if (b.alive) dot(b, '#c0452a', 1.8); for (const q of g.pickups) if (q.on) dot(q, q.kind === 'hp' ? '#5dffa0' : '#6cb8ff', 3.2); for (const e of g.enemies) dot(e.pos, COL[e.type], e.type === 'boss' ? 7 : 3.6); x.restore();
-    x.fillStyle = '#fff'; x.beginPath(); x.moveTo(90, 81); x.lineTo(96, 97); x.lineTo(90, 93); x.lineTo(84, 97); x.fill();
   }
   hit(crit, kill) { this.hitT = 0.14; const h = $('hit'); h.setAttribute('class', kill ? 'kill' : crit ? 'crit' : ''); }
   /** Anime tezlik chiziqlari: markazga yo'nalgan, faqat ekran chetida */
@@ -65,6 +63,8 @@ export class UI {
     const boss = g.enemies.find((e) => e.type === 'boss'); this.set('boss', !!boss, (e, v) => (e.hidden = !v)); if (boss) this.set('bossB', Math.round((boss.hp / boss.maxHp) * 200), (e, v) => (e.style.transform = `scaleX(${v / 200})`));
     this.#speed(dt, p.rush * (1 - p.zoom)); this.#combatHud(dt, p); this.hitT -= dt; this.set('hit', this.hitT > 0, (e, v) => (e.style.opacity = v ? 1 : 0)); const gap = Math.round(5 + p.bloom * 12 + (p.aiming ? -2 : 3) + Math.min(6, Math.hypot(p.vel.x, p.vel.z))); this.set('cross', gap, (e, v) => e.style.setProperty('--g', v + 'px'));
     this.vig = Math.max(0, (this.vig || 0) - dt * 1.3); const low = p.hp / p.maxHp < 0.3 ? 0.42 + Math.sin(performance.now() / 480) * 0.08 : 0; this.set('vig', Math.round(Math.max(this.vig, low) * 25), (e, v) => (e.style.opacity = v / 25));
-    if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if ((this.mapT -= dt) < 0) { this.mapT = this.g.low ? 0.1 : 0.05; this.#drawMap(); }
+    if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').classList.remove('on'); if ((this.mapT -= dt) < 0) { this.mapT = 0.05; this.#drawMap(); }
+    // Oldinga yo'nalish yuqorida: tayyor rasm har kadrda faqat aylantiriladi, qayta chizilmaydi
+    this.radar.style.transform = `rotate(${(p.yaw + Math.PI).toFixed(4)}rad)`;
   }
 }

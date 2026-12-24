@@ -55,6 +55,7 @@ export class Player {
   update(dt, inp) {
     const g = this.g, w = g.world, p = this.pos, v = this.vel;
     const sens = g.settings.sens * 0.0022 * (inp.aim ? 0.6 * Math.min(1, this.W.zoom / 48) : 1);
+    if (inp.gx || inp.gy) { inp.dx -= inp.gx / sens; inp.dy -= inp.gy / sens; }        // giroskop
     if (!this.dead) {
       this.yaw = wrapAngle(this.yaw - inp.dx * sens); this.pitch = clamp(this.pitch - inp.dy * sens, -1.0, 1.05);
       const rec = this.recoilP * (1 - Math.exp(-9 * dt)); this.recoilP -= rec; this.pitch -= rec * 0.55;
