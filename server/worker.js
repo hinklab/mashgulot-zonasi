@@ -7,11 +7,12 @@ const size = (x) => (/^[1-4]$/.test(x) ? +x : 1);
 
 export default {
   async fetch(req, env) {
-    const u = new URL(req.url), path = u.pathname, m = /^\/ws\/(\d{5}|m[0-9a-f]{20})$/.exec(path), find = path === '/find';
-    if (!m && !find) return new Response('Mashg\u2018ulot Zonasi serveri ishlayapti', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    const u = new URL(req.url), path = u.pathname, m = /^\/ws\/(\d{5}|m[0-9a-f]{20})$/.exec(path), find = path === '/find', me = /^\/me\/([1-9]\d{7})$/.exec(path);
+    if (!m && !find && !me) return new Response('Mashg\u2018ulot Zonasi serveri ishlayapti', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket kerak', { status: 426 });
     if (!env.ORIGINS.split(',').includes(req.headers.get('Origin'))) return new Response('Ruxsat yo\u2018q', { status: 403 });
     if (find) { const n = size(u.searchParams.get('n')); return env.QUEUE.get(env.QUEUE.idFromName(n > 1 ? 'duel' + n : 'duel')).fetch(req); }
+    if (me) return env.USERS.get(env.USERS.idFromName(me[1])).fetch(req);
     return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
   },
 };
@@ -103,5 +104,86 @@ export class Room extends DurableObject {
     for (const [w, a] of L) if (a.ready) { a.ready = false; w.serializeAttachment(a); } r.started = true; r.known = Object.fromEntries(L.map((x) => [x[1].pid, { s: x[1].slot, t: x[1].t || 0, n: x[1].name }])); await this.sync(); return true;
   }
   async webSocketClose(ws, code) { this.rate.delete(ws); this.heard.delete(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* allaqachon yopilgan */ } if (ws.deserializeAttachment()) await this.sync(ws); }
+  async webSocketError(ws) { await this.webSocketClose(ws); }
+}
+
+const PALS = 40, ASKS = 30, FRESH = 90e3, DAY = 864e5, CODE = /^[1-9]\d{7}$/;
+const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Bitta odamning do'stlar daftari, nomi - uning 8 xonali do'stlik kodi. Hisob ham, parol ham yo'q: kodni birinchi ochgan qurilma maxfiy kalitini qoldiradi (bu yerda faqat izi turadi).
+ * u: { k: kalit izi, n: ism, f: do'stlar { kod: { n, at } }, in: kelgan so'rovlar { kod: ism }, out: yuborilganlari { kod: vaqt }, no: rad etilganlari { kod: vaqt } }
+ * Do'stlar daftari boshqa-boshqa joyda turadi, ular bir-biriga ask, agree, drop, seen, invite orqali murojaat qiladi. Bular tashqaridan chaqirilmaydi.
+ * Soket holati: st 0 - menyuda, 1 - xonada, 2 - o'yinda.
+ */
+export class User extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.u = null; this.rate = new Map(); this.adds = []; ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q')); ctx.blockConcurrencyWhile(async () => { this.u = (await ctx.storage.get('user')) || null; }); }
+  save() { return this.ctx.storage.put('user', this.u); }
+  pal(code) { return this.env.USERS.get(this.env.USERS.idFromName(code)); }
+  /** Kalitini ko'rsatgan soketlar */
+  live(skip) { return this.ctx.getWebSockets().filter((w) => w !== skip && w.readyState === 1).map((w) => [w, w.deserializeAttachment()]).filter((x) => x[1]?.ok); }
+  /** Do'stlarga ko'rinadigan holat. Jim uzilgan soket 90 soniyadan keyin hisobga olinmaydi */
+  state(skip) { const now = Date.now(), L = this.live(skip).filter(([w, a]) => now - Math.max(a.at, +(this.ctx.getWebSocketAutoResponseTimestamp(w) || 0)) < FRESH); return { n: this.u.n, on: L.length ? 1 : 0, st: Math.max(0, ...L.map((x) => x[1].st)) }; }
+  send(w, m) { try { w.send(JSON.stringify(m)); } catch { /* soket yopilgan */ } }
+  tell(m) { for (const [w] of this.live()) this.send(w, m); }
+
+  async fetch(req) {
+    const code = new URL(req.url).pathname.slice(4), { 0: client, 1: ws } = new WebSocketPair(), old = this.ctx.getWebSockets().filter((w) => !w.deserializeAttachment()?.ok); if (old.length > 12) old[0].close(4000, 'jim');
+    this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ code, at: Date.now(), st: 0 }); return new Response(null, { status: 101, webSocket: client });
+  }
+  async webSocketMessage(ws, msg) {
+    if (typeof msg !== 'string' || msg.length > 400) return; const a = ws.deserializeAttachment(); if (!a) return; const sec = Math.floor(Date.now() / 1000), k = this.rate.get(ws); if (!k || k.sec !== sec) this.rate.set(ws, { sec, n: 1 }); else if (++k.n > 10) return;
+    let m; try { m = JSON.parse(msg); } catch { return; } if (!m || typeof m !== 'object') return; if (!a.ok) { if (m.c === 'hi') await this.enter(ws, a, m); return; }
+    const me = a.code, u = this.u, to = CODE.test(m.to) ? String(m.to) : '', no = (e) => this.send(ws, { c: 'err', e, to });
+    if (m.c === 'st') { const st = [0, 1, 2].includes(m.v) ? m.v : 0; if (st === a.st) return; const was = this.state().st; a.st = st; ws.serializeAttachment(a); if (this.state().st !== was) await this.spread(me); }
+    else if (m.c === 'name') { const n = clean(m.n); if (n === u.n) return; u.n = n; await this.save(); await this.spread(me); }
+    else if (m.c === 'list') await this.list(me);
+    else if (!to) no('none');
+    else if (m.c === 'add') {
+      if (to === me) return no('self'); if (u.f[to]) return no('have'); if (Object.keys(u.f).length >= PALS) return no('many'); if (u.in[to] !== undefined) { await this.accept(me, to, no); return; }
+      const now = Date.now(); this.adds = this.adds.filter((t) => now - t < 60e3); if (this.adds.length >= 10 || Object.keys(u.out).length >= ASKS) return no('slow'); this.adds.push(now);
+      delete u.no[to]; u.out[to] = now; await this.save(); const r = await this.pal(to).ask(me, u.n);        // javobdan oldin yoziladi: ikkalasi bir vaqtda so'rasa ham do'st bo'ladi
+      if (r === 'none' || r === 'many') { delete u.out[to]; await this.save(); return no(r === 'none' ? 'none' : 'full'); } if (r?.n) { delete u.out[to]; u.f[to] = { n: r.n, at: now }; await this.save(); } this.send(ws, { c: 'ok', to, pal: r?.n }); await this.list(me);
+    } else if (m.c === 'yes') { if (u.in[to] !== undefined) await this.accept(me, to, no); }
+    else if (m.c === 'no') { if (u.in[to] === undefined) return; delete u.in[to]; u.no[to] = Date.now(); await this.save(); await this.list(me); }
+    else if (m.c === 'del') { if (!u.f[to] && !u.out[to]) return; delete u.f[to]; delete u.out[to]; await this.save(); await this.pal(to).drop(me); await this.list(me); }
+    else if (m.c === 'inv') { if (!u.f[to] || !/^\d{5}$/.test(m.room)) return no('none'); if (!(await this.pal(to).invite(me, u.n, String(m.room), m.mode === 'duel' ? 'duel' : 'coop'))) return no('off'); this.send(ws, { c: 'sent', to }); }
+    else if (m.c === 'late') { if (u.f[to]) await this.pal(to).late(me); }
+  }
+  /** Birinchi xabar: kod egasi ekanini maxfiy kalit bilan tasdiqlaydi. Yangi kod shu yerda ochiladi */
+  async enter(ws, a, m) {
+    const bad = (e) => { this.send(ws, { c: 'err', e }); ws.close(4000, e); }; if (typeof m.key !== 'string' || !/^[0-9a-f]{32}$/.test(m.key)) return bad('key'); const k = await hash(a.code + m.key);
+    if (!this.u) { if (!m.neu) return bad('key'); this.u = { k, n: clean(m.n), f: {}, in: {}, out: {}, no: {} }; await this.save(); } else if (this.u.k !== k) return bad('key');
+    const n = clean(m.n); if (n !== this.u.n) { this.u.n = n; await this.save(); } const L = this.live(); if (L.length > 5) { L[0][0].serializeAttachment(null); L[0][0].close(4001, 'eski'); }
+    a.ok = 1; a.at = Date.now(); a.st = [0, 1, 2].includes(m.st) ? m.st : 0; ws.serializeAttachment(a); await this.list(a.code);
+  }
+  /** Hamma do'stga o'z holatini aytadi, ularnikini so'raydi: { kod: holat | null (do'stlikdan chiqargan) } */
+  async spread(me, skip) { const my = this.state(skip), C = Object.keys(this.u.f), R = await Promise.allSettled(C.map((c) => this.pal(c).seen(me, my))); return Object.fromEntries(C.map((c, i) => [c, R[i].value])); }
+  async list(me) {
+    const S = await this.spread(me), u = this.u, now = Date.now(); let ch = false;
+    for (const [c, s] of Object.entries(S)) { const f = u.f[c]; if (!f) continue; if (s === null && now - f.at > 60e3) { delete u.f[c]; ch = true; } else if (s && s.n !== f.n) { f.n = s.n; ch = true; } }
+    for (const [c, t] of Object.entries(u.no)) if (now - t > 7 * DAY) { delete u.no[c]; ch = true; } if (ch) await this.save();
+    this.tell({ c: 'list', code: me, f: Object.entries(u.f).map(([c, f]) => ({ c, n: f.n, on: S[c]?.on || 0, st: S[c]?.st || 0 })), in: Object.entries(u.in).map(([c, n]) => ({ c, n })), out: Object.keys(u.out) });
+  }
+  async accept(me, to, no) {
+    const u = this.u; if (Object.keys(u.f).length >= PALS) return no('many'); const n = u.in[to]; delete u.in[to]; delete u.out[to]; delete u.no[to]; u.f[to] = { n, at: Date.now() }; await this.save();
+    if (!(await this.pal(to).agree(me, u.n))) { delete u.f[to]; await this.save(); no('gone'); } await this.list(me);
+  }
+
+  // ---------- boshqa odamning daftaridan keladigan murojaatlar ----------
+  /** Do'stlik so'rovi. Bu odam ham uni so'ragan bo'lsa, darhol do'st bo'lishadi */
+  async ask(from, n) {
+    const u = this.u; if (!u) return 'none'; if (u.f[from]) return { n: u.n }; if (u.out[from] && Object.keys(u.f).length < PALS) { delete u.out[from]; delete u.in[from]; u.f[from] = { n, at: Date.now() }; await this.save(); this.tell({ c: 'pal', to: from, n }); return { n: u.n }; }
+    if (Date.now() - (u.no[from] || 0) < 7 * DAY) return 'ok';        // rad etilgan odam buni bilmaydi va qayta-qayta bezovta qila olmaydi
+    if (u.in[from] === undefined && Object.keys(u.in).length >= ASKS) return 'many'; const neu = u.in[from] === undefined; u.in[from] = n; await this.save(); if (neu) this.tell({ c: 'ask', to: from, n }); return 'ok';
+  }
+  /** So'rovim qabul qilindi. So'rov bekor qilingan yoki joy qolmagan bo'lsa, rad javobi qaytadi */
+  async agree(from, n) { const u = this.u; if (!u) return false; if (u.f[from]) return true; if (!u.out[from] || Object.keys(u.f).length >= PALS) return false; delete u.out[from]; delete u.in[from]; u.f[from] = { n, at: Date.now() }; await this.save(); this.tell({ c: 'pal', to: from, n }); return true; }
+  /** Narigi tomon do'stlikdan chiqardi yoki so'rovini qaytarib oldi */
+  async drop(from) { const u = this.u; if (!u || (!u.f[from] && u.in[from] === undefined)) return; delete u.f[from]; delete u.in[from]; await this.save(); this.tell({ c: 'gone', to: from }); }
+  async seen(from, x) { const f = this.u?.f[from]; if (!f) return null; if (f.n !== x.n) { f.n = x.n; await this.save(); } this.tell({ c: 'f', to: from, ...x }); return this.state(); }
+  invite(from, n, room, mode) { if (!this.u?.f[from] || !this.state().on) return false; this.tell({ c: 'inv', to: from, n, room, mode }); return true; }
+  late(from) { if (this.u?.f[from]) this.tell({ c: 'late', to: from, n: this.u.f[from].n }); }
+  async webSocketClose(ws, code) { this.rate.delete(ws); const a = ws.deserializeAttachment(); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* allaqachon yopilgan */ } if (a?.ok && this.u) { ws.serializeAttachment(null); await this.spread(a.code, ws); } }
   async webSocketError(ws) { await this.webSocketClose(ws); }
 }

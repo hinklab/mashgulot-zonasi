@@ -46,7 +46,7 @@
   <div class="panel">
     <h1 id="menuT">Mashğulot <br>Zonasi</h1>
     <p class="lead">Tashlandiq zavodni robotlardan tozalang. 5 ta to‘lqin, oxirida boss.</p>
-    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="coopB" hidden>Onlayn</button><button id="train">Shug‘ullanish</button><button id="mset">Sozlamalar</button></div>
+    <div class="acts"><button id="play" class="main" data-first>O‘ynash</button><button id="coopB" hidden>Onlayn</button><button id="palsB" hidden>Do‘stlar<i id="palN" hidden></i></button><button id="train">Shug‘ullanish</button><button id="mset">Sozlamalar</button></div>
     <p id="best"></p>
     <p id="addHome" class="warn tk" hidden>To‘liq ekran uchun: Ulashish → Bosh ekranga qo‘shish.</p>
     <dl id="keys" class="kb">
@@ -106,10 +106,25 @@
     <div class="code"><span>Xona kodi</span><b id="coNum"></b><button id="coLink"></button></div>
     <ul id="coList" aria-label="Xonadagilar"></ul>
     <div id="coTeams" hidden><section><h3 id="coOur"></h3><ul id="coA" class="team" aria-labelledby="coOur"></ul></section><section><h3 id="coTheir"></h3><ul id="coB" class="team" aria-labelledby="coTheir"></ul></section></div>
+    <div id="coPals" hidden><h3>Onlayn do‘stlaringiz</h3><ul id="coPalL" class="pals"></ul></div>
     <div id="coGo"><button id="coStart" class="main">Boshlash</button><button id="coSwap" hidden>Jamoani almashtirish</button></div>
   </div>
   <p id="coMsg" role="status"></p>
   <button id="coBack">Orqaga</button>
+</div></section>
+
+<section id="friends" class="screen center" role="dialog" aria-modal="true" aria-labelledby="frT" hidden><div class="box">
+  <h2 id="frT">Do‘stlar</h2>
+  <div class="cols">
+    <div class="col">
+      <div class="code"><span>Sizning kodingiz</span><b id="frNum">–</b><button id="frLink">Nusxalash</button></div>
+      <form id="frForm" autocomplete="off" novalidate><div class="field"><label for="frCode">Do‘stingiz kodi</label><div class="join"><input id="frCode" type="text" inputmode="numeric" maxlength="9" placeholder="8 ta raqam" enterkeyhint="send"><button id="frAdd" type="submit">Qo‘shish</button></div></div></form>
+      <div class="field"><label for="frName">Ismingiz</label><input id="frName" type="text" maxlength="14" enterkeyhint="done" placeholder="Do‘stlaringiz ko‘radigan ism"></div>
+      <p id="frMsg" role="status"></p>
+    </div>
+    <div class="col"><p id="frWait">Ulanmoqda…</p><ul id="frList" class="pals" aria-label="Do‘stlar ro‘yxati"></ul></div>
+  </div>
+  <button id="frBack">Orqaga</button>
 </div></section>
 
 <section id="confirm" class="screen center" role="alertdialog" aria-modal="true" aria-labelledby="cT" aria-describedby="cD" hidden><div class="box">
@@ -131,6 +146,7 @@
   <button id="again" class="main" data-first>Yana o‘ynash</button><button id="tomenu">Bosh menyu</button>
 </div></section>
 </main>
+<div id="inv" role="alert" hidden><div><b id="invT"></b><span id="invS"></span></div><button id="invYes" class="main">Qo‘shilish</button><button id="invNo">Hozir emas</button></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@ import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
 import { Range } from './range.js';
 import { Net } from './net.js';
+import { Friends } from './friends.js';
 import { Duel } from './duel.js';
 import { levelOf, applyLevel, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
@@ -35,7 +36,7 @@ class Game {
     this.audio = new Sound(); this.audio.vol = this.settings.vol; this.world = new World(this.scene, this.low); if (this.low) { bakeSky(r, this.world.sky); this.blobs = new Blobs(this.scene); } this.fx = new Effects(this.scene, r, this.low); this.player = new Player(this); this.audio.head = this.player;
     this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
     this.#pickupModels(); this.state = 'menu'; this.time = 0; this.meter = new FpsMeter(document.getElementById('fps')); this.meter.toggle(this.settings.fps);
-    this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.touch = new Touch(this); this.gyro = new Gyro(this); this.scr = new Screens(this); this.#events();
+    this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.touch = new Touch(this); this.gyro = new Gyro(this); this.scr = new Screens(this); this.pals = new Friends(this); this.#events();
     this.#level(); this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.draw(); done(); this.scr.show('menu'); this.scr.invited(); document.body.classList.add('ready');
     let last = performance.now(); r.setAnimationLoop((now) => { if (this.low && now - last < 10) return;        // 120 Hz ekranda har ikkinchi kadr: batareya va qizish
       const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); this.meter.tick(now); last = now; this.frame(dt); });

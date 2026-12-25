@@ -29,7 +29,8 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/net.js | Onlayn o'yin: xona, xabarlar, raqib qidirish, kim robotlarni boshqarishi |
 | src/duel.js | Jang (1x1 dan 4x4 gacha): jamoalar, raundlar, vaqt, hisob, raqib uzilganda 30 soniya kutish |
 | src/mate.js | Sherik yoki raqibning ko'rinishi, harakati va tegish nuqtalari |
-| server/ | Xona serveri (Cloudflare Worker), xabar uzatadi va 1x1, 2x2, 3x3, 4x4 uchun raqib topadi |
+| src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif |
+| server/ | Xona serveri (Cloudflare Worker): xabar uzatadi, 1x1, 2x2, 3x3, 4x4 uchun raqib topadi, do'stlar ro'yxatini saqlaydi |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
 | sim.js, simnet.js | Sinov boti va bitta sahifada bir nechta onlayn o'yinchi (yig'maga kirmaydi) |
 

@@ -15,7 +15,7 @@ const ICONS = {
   reload: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4M12 8v4.2l2.8 1.8',
 };
 const NEXT = { 2: 'otuvchi robotlar qo\u2018shiladi', 3: 'dronlar qo\u2018shiladi', 4: 'dushmanlar yanada ko\u2018p', 5: 'oxirgi jang, boss keladi' };
-const SCREENS = ['menu', 'coop', 'settings', 'confirm', 'paused', 'upgrade', 'end'];
+const SCREENS = ['menu', 'coop', 'friends', 'settings', 'confirm', 'paused', 'upgrade', 'end'];
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 /** Jangdan tashqari ekranlar: menyu, sozlamalar, pauza, tasdiqlash, kuchaytirish, natija */
@@ -35,8 +35,9 @@ export class Screens {
     // Sheriklar rejimi
     $('coopB').hidden = !g.net.ready; on('coopB', () => this.coop()); on('coBack', () => { if (g.net.seek) { g.net.cancel(); g.net.leave(); this.lobby(); this.#at($('coFindB')); return; } const r = g.net.room; g.net.cancel(); g.net.leave(); if (r) { this.coop(); return; } this.show('menu', $('coopB')); });
     on('coStart', () => { const n = g.net, r = n.room; if (!n.duel) n.start(); else if (n.quick && r.list.length < 2) { n.leave(); this.#find(); } else n.ready(!r.list.find((x) => x.s === r.you).r); });
+    $('palsB').hidden = !g.net.ready; on('palsB', () => this.friends()); on('frBack', () => { g.pals.shown = false; this.show('menu', $('palsB')); });
     this.mode = g.lastMode; document.querySelectorAll('[name=net]').forEach((i) => { i.checked = i.value === this.mode; i.onchange = () => { this.mode = i.value; g.setMode(i.value); this.#say(''); this.lobby(); }; }); document.querySelectorAll('[name=size]').forEach((i) => { i.checked = +i.value === g.lastSize; i.onchange = () => { g.setSize(+i.value); this.lobby(); }; }); on('coSwap', () => g.net.swap()); on('coFindB', () => this.#find()); on('coLink', () => this.#share());
-    on('coNew', () => this.#enter((n) => g.net.create(n, this.mode))); $('coForm').onsubmit = (e) => { e.preventDefault(); const c = $('coCode').value.replace(/\D/g, ''); if (c.length !== 5) { this.#say('Kod 5 ta raqamdan iborat.', true); $('coCode').setAttribute('aria-invalid', 'true'); $('coCode').focus(); return; } this.#enter((n) => g.net.join(c, n)); };
+    on('coNew', () => this.host()); $('coForm').onsubmit = (e) => { e.preventDefault(); const c = $('coCode').value.replace(/\D/g, ''); if (c.length !== 5) { this.#say('Kod 5 ta raqamdan iborat.', true); $('coCode').setAttribute('aria-invalid', 'true'); $('coCode').focus(); return; } this.#enter((n) => g.net.join(c, n)); };
     $('coCode').oninput = () => { $('coCode').removeAttribute('aria-invalid'); this.#say(''); };
     // Otib yoki tugma bosib turgan paytda ochilgan ekranda tasodifiy tanlov bo'lmasin
     for (const n of SCREENS) $(n).tabIndex = -1; document.addEventListener('pointerdown', () => this.#keys(false), true);
@@ -62,14 +63,18 @@ export class Screens {
   /** Klaviatura bilan yurilayotgan bo'lsa, fokus shu tugmaga, aks holda ekranning o'ziga tushadi: hech narsa belgilanmaydi, Tab birinchi tugmadan boshlaydi */
   #at(b) { (b && document.body.classList.contains('tab') ? b : $(this.name)).focus({ preventScroll: true }); }
   /** Ekranda bosib bo'ladigan narsalar, tartib bilan */
-  #list() { return [...$(this.name).querySelectorAll('button, input')].filter((b) => b.offsetParent && !b.disabled); }
+  #list() { return [...$(this.name).querySelectorAll('button, input'), ...$('inv').querySelectorAll('button')].filter((b) => b.offsetParent && !b.disabled); }
   /** Ustiga ochiladigan ekran; yopilganda fokus uni ochgan tugmaga qaytadi */
   #over(name) { this.back = { name: this.name, focus: document.activeElement }; this.show(name); }
   close() { const b = this.back; if (b) { this.back = null; this.show(b.name, b.focus); } }
   settings() { this.#over('settings'); }
   // ---------- sheriklar xonasi ----------
   /** Havola orqali kelgan bo'lsa, kod tayyor turadi */
-  invited() { const m = /^#xona=(\d{5})$/.exec(location.hash); if (!m || !this.g.net.ready) return; $('coCode').value = m[1]; this.coop(); if ($('coName').value) this.#at($('coJoin')); else $('coName').focus(); }
+  invited() { const d = /^#dost=(\d{8})$/.exec(location.hash); if (d && this.g.net.ready) { history.replaceState(null, '', location.pathname + location.search); this.friends(d[1]); return; } const m = /^#xona=(\d{5})$/.exec(location.hash); if (!m || !this.g.net.ready) return; $('coCode').value = m[1]; this.coop(); if ($('coName').value) this.#at($('coJoin')); else $('coName').focus(); }
+  friends(code) { this.back = null; this.show('friends'); this.g.pals.open(code); }
+  /** Xona ochish va kod bilan kirish; do'stlar oynasidagi chaqiruv va taklif ham shu yerdan o'tadi */
+  host() { if (this.name !== 'coop') this.coop(); return this.#enter((n) => this.g.net.create(n, this.mode)); }
+  enter(code) { this.coop(); return this.#enter((n) => this.g.net.join(code, n)); }
   coop(text = '') { const n = $('coName'); if (!n.value) n.value = this.g.name; this.lobby(); this.show('coop'); this.#say(text, !!text); }
   /** Navbatda nechta odam yig'ildi */
   queue(n, of) { $('coHave').textContent = of > 2 ? `${of / 2}x${of / 2}: ${n} / ${of} kishi yig\u2018ildi` : 'Raqib qidirilmoqda'; }
@@ -79,8 +84,8 @@ export class Screens {
     clearInterval(this.findT); this.findT = setInterval(show, 500); this.#enter((n) => this.g.net.find(n, size)).finally(() => clearInterval(this.findT));
   }
   async #enter(f) {
-    const n = $('coName').value.trim() || 'O\u2018yinchi', B = [$('coNew'), $('coJoin'), $('coFindB')]; this.g.setName(n); this.g.audio.init(); B.forEach((b) => (b.disabled = true)); this.#say('Ulanmoqda\u2026');
-    const p = f(n); if (this.g.net.seek) this.#say(''); const e = await p; B.forEach((b) => (b.disabled = false)); if (this.name !== 'coop') return; if (e) this.#say(e, true); else if (e === null) this.#say(''); else this.lobby();
+    const n = $('coName').value.trim() || this.g.name || 'O\u2018yinchi', B = [$('coNew'), $('coJoin'), $('coFindB')]; this.g.setName(n); this.g.audio.init(); B.forEach((b) => (b.disabled = true)); this.#say('Ulanmoqda\u2026');
+    const p = f(n); if (this.g.net.seek) this.#say(''); const e = await p; B.forEach((b) => (b.disabled = false)); if (this.name !== 'coop') return e; if (e) this.#say(e, true); else if (e === null) this.#say(''); else this.lobby(); return e;
   }
   #say(t, bad) { $('coMsg').textContent = t; $('coMsg').className = bad ? 'bad' : ''; }
   async #share() {
@@ -89,6 +94,7 @@ export class Screens {
   }
   /** Xona holati o'zgardi */
   lobby(text) {
+    this.g.pals?.render();
     const N = this.g.net, seek = N.seek && !(N.room?.list.length >= this.g.lastSize * 2), r = seek ? null : N.room, was = !$('coRoom').hidden, D = this.mode === 'duel'; $('coForm').hidden = !!r || seek; $('coFind').hidden = !seek; $('coRoom').hidden = !r; $('coBack').textContent = seek ? 'Bekor qilish' : r ? 'Xonadan chiqish' : 'Orqaga';
     $('coT').textContent = r ? (N.duel ? 'Raqiblarga qarshi' : 'Sheriklar bilan') : 'Onlayn o\u2018yin'; if (seek && this.name === 'coop') this.#at($('coBack'));
     if (!r) { $('coKo').textContent = D ? `Robotsiz, 1x1 dan 4x4 gacha. ${WINS} raund yutgan jamoa g\u2018olib bo\u2018ladi.` : '4 kishigacha birga robotlarga qarshi jang qilasiz.'; $('coFindB').hidden = $('coSize').hidden = !D; $('coFindB').textContent = `Raqib topish: ${this.g.lastSize}x${this.g.lastSize}`; $('coNew').classList.toggle('main', !D); $('coActs').classList.toggle('two', D); return; } if (N.duel) { this.#duelRoom(r, text, was); return; } $('coNum').parentNode.hidden = $('coList').hidden = false; $('coTeams').hidden = $('coSwap').hidden = true; $('coGo').className = ''; const lead = r.host === r.you, n = r.list.length;
@@ -112,7 +118,7 @@ export class Screens {
   key(e) {
     const act = document.activeElement, c = e.code;
     if (e.repeat && (c === 'Space' || c === 'Enter')) { e.preventDefault(); return; }
-    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); return; }
     const d = this.name === 'upgrade' && /^(?:Digit|Numpad)([123])$/.exec(c); if (d) { if (!this.#guarded()) $('cards').children[d[1] - 1]?.click(); return; }
     // Hech narsa tanlanmagan bo'lsa, Enter ekranning asosiy tugmasini bosadi
     if (c === 'Enter' || c === 'NumpadEnter') { if (!act?.matches('button, input, a')) { const L = this.#list(), b = L.find((x) => 'first' in x.dataset) || L.find((x) => x.classList.contains('main')); if (b && !this.#guarded()) { e.preventDefault(); b.click(); } } return; }

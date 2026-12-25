@@ -88,6 +88,7 @@ export class Sound {
   skid() { this.noise({ dur: 0.15, f: 1500, f2: 420, type: 'bandpass', q: 1.4, v: 0.26 }); }
   dash() { this.noise({ dur: 0.28, f: 700, f2: 2400, type: 'bandpass', q: 1.2, v: 0.32 }); }
   pickup() { [523, 659, 880].forEach((f, i) => this.tone({ at: i * 0.06, dur: 0.14, f, type: 'triangle', v: 0.16 })); }
+  ring() { [660, 880, 1320].forEach((f, i) => this.tone({ at: i * 0.11, dur: 0.22, f, type: 'triangle', v: 0.16 })); }
   ui() { this.tone({ dur: 0.05, f: 680, type: 'triangle', v: 0.13 }); }
   wave() { [147, 147, 220].forEach((f, i) => this.tone({ at: i * 0.17, dur: 0.32, f, type: 'sawtooth', v: 0.15 })); }
   roar(pos) { this.tone({ dur: 1.3, f: 90, f2: 38, type: 'sawtooth', v: 0.5, pos }); this.noise({ dur: 1.2, f: 700, f2: 120, v: 0.45, pos }); }
