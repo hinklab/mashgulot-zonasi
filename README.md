@@ -16,7 +16,14 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/sky.js | Osmon, oy, aks etuvchi muhit, havodagi zarralar |
 | src/render.js | Porlash (bloom) va rang uyg'unligi (kompyuterda) |
 | src/lite.js | Telefon uchun yengil chizish: tayyor chiroqlar, birlashtirilgan modellar |
-| src/world.js | Xarita, to'qnashuv, yo'l topish |
+| src/world.js | Xaritani almashtirish (`use`), to'qnashuv, yo'l topish |
+| src/yard.js | Zavod xaritasi |
+| src/tunnel.js | Konteynerli tunel: devor, chiroq va darvozalar, `levels.js` dagi yozuvdan quriladi |
+| src/kit.js | Xarita qismlari: konteyner, quti, to'siq, zamin, yozuvlar |
+| src/levels.js | Levellar ro'yxati (faqat ma'lumot, yangi level shu yerga qo'shiladi). Ishlab chiqishda `?ochiq` hamma levelni ochadi |
+| src/progress.js | Doimiy yutuqlar: ochilgan levellar, yulduzlar, kuchaytirishlar (brauzer xotirasida) |
+| src/campaign.js | Levelning borishi: bo'limlar, robot guruhlari, otuvchilar joyi, generator, yulduzlar, boss, yiqilganda davom etish, sheriklar bilan bir xil holatda ushlash (`state`, `apply`, `lead`) |
+| src/train.js | 4-level poyezdi: modeli, signali, yerdagi xavf yo'lagi va zarbasi |
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |
 | src/gyro.js | Giroskop: telefonni burib nishonga olish |
@@ -29,16 +36,17 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/net.js | Onlayn o'yin: xona, xabarlar, raqib qidirish, kim robotlarni boshqarishi |
 | src/duel.js | Jang (1x1 dan 4x4 gacha): jamoalar, raundlar, vaqt, hisob, raqib uzilganda 30 soniya kutish |
 | src/mate.js | Sherik yoki raqibning ko'rinishi, harakati va tegish nuqtalari |
-| src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif |
+| src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif (levelning nomi bilan) |
 | server/ | Xona serveri (Cloudflare Worker): xabar uzatadi, 1x1, 2x2, 3x3, 4x4 uchun raqib topadi, do'stlar ro'yxatini saqlaydi |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
-| sim.js, simnet.js | Sinov boti va bitta sahifada bir nechta onlayn o'yinchi (yig'maga kirmaydi) |
+| sim.js, simnet.js, shots.js | Sinov boti, bitta sahifada bir nechta onlayn o'yinchi, ko'rinishlarni rasmga yig'ish (yig'maga kirmaydi) |
+| levels.test.js, progress.test.js | Level ma'lumoti va yutuqlar testi: `node --test` |
 
 ## Onlayn server
 
 Sinash: `server` papkasida `npm install` va `npm run dev` (8787-port), alohida oynada o'yinning `npm run dev`i. Server tekshiruvi: `npm test`, joylangani uchun `npm test -- wss://mashgulot.ipage-uz.workers.dev`.
 
-Hozirgi server: `mashgulot.ipage-uz.workers.dev`. `server/worker.js` o'zgarsa, `npm run deploy` yetadi. Boshqa hisobga joylash (`server` papkasida):
+Hozirgi server: `mashgulot.ipage-uz.workers.dev`. `server/worker.js` o'zgarsa, `npm run deploy` yetadi: avval server, keyin sayt. Xona turlari: `coop` (zavod), `level` (tunel leveli, xona egasi tanlaydi), `duel`. Server 3-versiyali eski sahifalarni zavod va janglarda qabul qiladi, `level` xonasida esa "Sahifani yangilang" deydi (`NEED`). Boshqa hisobga joylash (`server` papkasida):
 
 1. https://dash.cloudflare.com/sign-up da bepul hisob oching.
 2. `npx wrangler login`: brauzerda ruxsat berasiz.

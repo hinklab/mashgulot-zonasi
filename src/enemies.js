@@ -6,22 +6,26 @@ export const TYPES = {
   shooter: { hp: 78, r: 0.48, h: 1.9, speed: 2.9, score: 150, hits: [[0.75, 0.42, 0], [1.2, 0.46, 0], [1.75, 0.27, 1]] },
   drone: { hp: 40, r: 0.5, h: 0.8, speed: 5.2, score: 130, hits: [[0, 0.58, 0]] },
   boss: { hp: 2700, r: 1.25, h: 4.6, speed: 2.3, score: 2500, hits: [[1.2, 0.9, 0], [2.5, 1.25, 0], [3.9, 0.6, 1]], big: true },
+  guard: { hp: 105, r: 0.52, h: 1.95, speed: 1.9, score: 220, hits: [[0.75, 0.46, 0], [1.22, 0.5, 0], [1.76, 0.27, 1]] },
+  bomber: { hp: 34, r: 0.4, h: 1.2, speed: 5.7, score: 120, hits: [[0.45, 0.36, 0], [0.92, 0.38, 1]] },
 };
 
 /** Harakat davomiyligi: tarmoqdagi robot shu vaqtdan oshmaydi, keyingi harakatni host boshlaydi */
-const LIMIT = { wind: 0.34, slash: 0.3, crouch: 0.5, land: 0.5, stun: 0.5, aim: 0.6, fire: 0.16, roar: 1.4, slam: 1.7, volley: 0.6, jump: 1.64, rockets: 0.5, charge: 1.55 };
-const pools = { runner: [], shooter: [], drone: [], boss: [] };
+const LIMIT = { wind: 0.34, slash: 0.3, crouch: 0.5, land: 0.5, stun: 0.5, aim: 0.6, fire: 0.16, roar: 1.4, slam: 1.7, volley: 0.6, jump: 1.64, rockets: 0.5, charge: 1.55, brace: 0.55, bash: 0.35, open: 1.1, fuse: 0.75 };
+/** Qalqonning gavdadan oldinga masofasi, yarim eni va pasti-tepasi */
+const SH = { z: 0.62, w: 0.52, y0: 0.1, y1: 1.94 };
+const pools = { runner: [], shooter: [], drone: [], boss: [], guard: [], bomber: [] };
 let low = false;
-export function prewarm(scene, isLow) { low = isLow; const list = Object.entries({ runner: 7, shooter: 5, drone: 5, boss: 1 }).flatMap(([t, n]) => Array.from({ length: n }, () => { const v = buildVisual(t, low); pools[t].push(v); scene.add(v.root); return v; })); return () => list.forEach((v) => scene.remove(v.root)); }
+export function prewarm(scene, isLow) { low = isLow; const list = Object.entries({ runner: 7, shooter: 5, drone: 5, boss: 1, guard: 1, bomber: 1 }).flatMap(([t, n]) => Array.from({ length: n }, () => { const v = buildVisual(t, low); pools[t].push(v); scene.add(v.root); return v; })); return () => list.forEach((v) => scene.remove(v.root)); }
 
 /* ---------- Parchalanish: yiqilgan robot bo'laklari sochiladi, keyin erib yo'qoladi ---------- */
 const _q = V(), GONE = { boss: [3.4, 1.2] };
 class Wreck {
   constructor(g, e, dir, power) {
     this.g = g; this.m = e.m; this.type = e.type; this.t = 0; this.boom = 0; const m = e.m; if (m.outline) m.outline.visible = false; const big = e.type === 'boss', k = big ? 2.4 : 1, c = Math.cos(e.yaw), s = Math.sin(e.yaw), sc = m.root.scale.x; [this.hold, this.fade] = GONE[e.type] || [0.75, 0.55]; m.root.scale.setScalar(clamp(sc, 0.9, 1.1)); m.root.updateMatrixWorld(true);
-    const lx = dir.x * c - dir.z * s, lz = dir.x * s + dir.z * c, list = m.legs ? [m.body, m.head, ...m.arms, ...m.legs.flatMap((l) => [l.upper, l.lower, l.end])] : [m.body, ...m.rot];
+    const lx = dir.x * c - dir.z * s, lz = dir.x * s + dir.z * c, list = m.legs ? [m.body, m.head, ...m.arms, ...(m.shield ? [m.shield] : []), ...m.legs.flatMap((l) => [l.upper, l.lower, l.end])] : [m.body, ...m.rot];
     this.parts = list.map((o, i) => {
-      if (o !== m.body) m.root.attach(o); const leg = m.legs && i > m.arms.length + 1, main = o === m.body, f = (leg ? 0.35 : main ? 0.6 : 1) * power * (big ? 0.5 : 1);
+      if (o !== m.body) m.root.attach(o); const leg = m.legs && i > m.arms.length + (m.shield ? 2 : 1), main = o === m.body, f = (leg ? 0.35 : main ? 0.6 : 1) * power * (big ? 0.5 : 1);
       return { o, main, r: (main ? 0.24 : leg ? 0.08 : 0.13) * k, v: V((lx + rand(-0.7, 0.7)) * f, (leg ? rand(0.4, 1.6) : rand(1.6, 3.6)) * (big ? 0.8 : 1), (lz + rand(-0.7, 0.7)) * f), a: V(-lz + rand(-0.4, 0.4), rand(-0.5, 0.5), lx + rand(-0.4, 0.4)).multiplyScalar(-1).normalize(), w: (main ? 3 : leg ? 2.5 : rand(5, 11)) * (big ? 0.45 : 1) };
     });
     this.floor = g.world.ground(e.pos.x, e.pos.z, 0.3, e.pos.y + 0.2) - m.root.position.y; m.eye0 = 1;
@@ -46,7 +50,7 @@ export class Enemy {
   constructor(g, type, x, z, hpMul = 1) {
     this.g = g; this.type = type; this.T = TYPES[type]; this.m = pools[type].pop() || buildVisual(type, low);
     this.pos = V(x, type === 'drone' ? 1.5 : 0, z); this.vel = V(); this.push = V(); this.yaw = Math.atan2(-x, -z); this.hp = this.maxHp = this.T.hp * hpMul;
-    Object.assign(this, { dead: false, flash: 0, cd: rand(0.6, 1.8), act: null, t: 0, age: 0, strafe: Math.random() < 0.5 ? -1 : 1, strafeT: rand(1, 3), sees: false, seeT: rand(0.2), phase: 1, burst: 0, stuck: 0, summon: 9, orbit: rand(6), grounded: true, zs: 1, jamT: 0, sideT: 0, side: V(), anchor: V(1e9), heat: 0, glow: 1, dodgeCd: rand(1, 3), cov: null, covT: 0, flank: rand(-1, 1), stun: 0, stunT: 0.5, P: g.player, pickT: 0, net: false, N: null, vis: false, far: 0 }); this.sq = new Spring(1, 17, 0.38); this.kx = new Spring(0, 15, 0.4); this.kz = new Spring(0, 15, 0.4);
+    Object.assign(this, { dead: false, flash: 0, cd: rand(0.6, 1.8), act: null, t: 0, age: 0, strafe: Math.random() < 0.5 ? -1 : 1, strafeT: rand(1, 3), sees: false, seeT: rand(0.2), phase: 1, burst: 0, stuck: 0, summon: 9, orbit: rand(6), grounded: true, zs: 1, jamT: 0, sideT: 0, side: V(), post: null, foot: null, postT: 0, hop: 0, anchor: V(1e9), heat: 0, glow: 1, dodgeCd: rand(1, 3), cov: null, covT: 0, flank: rand(-1, 1), stun: 0, stunT: 0.5, P: g.player, pickT: 0, net: false, N: null, vis: false, far: 0 }); this.sq = new Spring(1, 17, 0.38); this.kx = new Spring(0, 15, 0.4); this.kz = new Spring(0, 15, 0.4);
     this.speed = this.T.speed * rand(0.92, 1.1); g.scene.add(this.m.root); setLook(this.m, 1, 0, 1); this.sync();
   }
   sync() { this.m.root.position.copy(this.pos); this.m.root.rotation.y = this.yaw; }
@@ -58,13 +62,13 @@ export class Enemy {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), k = clamp(dmg / 14, 0.5, 3.2) * (this.type === 'boss' ? 0.22 : 1) * (crit ? 1.5 : 1); this.kx.v += (dir.x * s + dir.z * c) * k * 2.6; this.kz.v -= (dir.x * c - dir.z * s) * k * 2.2; this.flash = 1;
     if (this.net) return;        // hujumni to'xtatishni host hal qiladi
     if (this.type !== 'boss' && dmg >= 30 && this.act && this.act !== 'leap') { this.act = 'stun'; this.t = 0; this.stunT = 0.5; this.burst = 0; this.cd = Math.max(this.cd, 0.7); }
-    if (this.type === 'shooter' && this.hp < this.maxHp * 0.5 && !this.cov && !this.act) this.#cover();
+    if (this.type === 'shooter' && this.hp < this.maxHp * 0.5 && !this.cov && !this.act && !this.post) this.#cover();
     if (this.type === 'drone' && this.dodgeCd <= 0) { this.dodgeCd = rand(1.6, 3); this.roll = 1; const q = Math.random() < 0.5 ? -1 : 1; this.rollD = q; this.push.set(c * q, 0, -s * q).multiplyScalar(9); }
   }
   /** Panaga chekinish: o'yinchi ko'rmaydigan eng yaqin joy */
   #cover() {
     const w = this.g.world, P = this.P.center(_f); let bd = 1e9; this.cov = null;
-    for (let i = 0; i < 12; i++) { const a = rand(6.28), r = rand(2.5, 7.5), x = this.pos.x + Math.sin(a) * r, z = this.pos.z + Math.cos(a) * r; if (Math.abs(x) > 28 || Math.abs(z) > 28) continue; const d = Math.hypot(x - P.x, z - P.z); if (d < 6 || d > 19) continue; _c.set(x, this.pos.y, z); if (!w.walkClear(this.pos, _c)) continue; _c.y += 1.3; if (w.los(_c, P)) continue; if (r < bd) { bd = r; this.cov = V(x, this.pos.y, z); } }
+    for (let i = 0; i < 12; i++) { const a = rand(6.28), r = rand(2.5, 7.5), x = this.pos.x + Math.sin(a) * r, z = this.pos.z + Math.cos(a) * r; if (!w.open(x, z, 2)) continue; const d = Math.hypot(x - P.x, z - P.z); if (d < 6 || d > 19) continue; _c.set(x, this.pos.y, z); if (!w.walkClear(this.pos, _c)) continue; _c.y += 1.3; if (w.los(_c, P)) continue; if (r < bd) { bd = r; this.cov = V(x, this.pos.y, z); } }
     this.covT = rand(1.6, 2.6);
   }
   /** O'yinchi shu robotni nishonga olib otyaptimi */
@@ -83,8 +87,13 @@ export class Enemy {
       _c.set(this.pos.x + Math.sin(this.yaw) * 0.95 - o.x, this.pos.y + 2.58 - o.y, this.pos.z + Math.cos(this.yaw) * 0.95 - o.z); const b = _c.dot(d), q = _c.lengthSq() - b * b;
       if (q < 0.2) { const t = b - Math.sqrt(0.2 - q); if (t > 0 && t < max && (!best || t < best.t + 0.3)) best = { t: Math.min(t, best?.t ?? t), crit: true }; }
     }
+    if (this.type === 'guard' && this.act !== 'open' && this.act !== 'stun') {        // qalqon old tomondan kelgan o'qni to'sadi: yonidan, orqasidan va tepasidan o'tadi
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dn = d.x * s + d.z * c, gx = this.pos.x + s * SH.z - o.x, gz = this.pos.z + c * SH.z - o.z; if (dn < -0.05) { const t = (gx * s + gz * c) / dn, x = (d.x * t - gx) * c - (d.z * t - gz) * s, y = o.y + d.y * t - this.pos.y; if (t > 0 && t < max && Math.abs(x) < SH.w && y > SH.y0 && y < SH.y1 && (!best || t < best.t)) best = { t, crit: false, block: true }; }
+    }
     return best;
   }
+  /** O'q qalqonga tegdi: qalqon yarqiraydi va sal siltanadi, zarar o'tmaydi */
+  clang() { this.shK = 1; this.kx.v -= 0.6; }
 
   update(dt) {
     if (this.g.net.on && !this.net) this.#pick(dt); const g = this.g; this.age += dt; this.cd -= dt; this.t += dt; if (this.net) this.#follow(dt); const P = this.P;
@@ -113,7 +122,7 @@ export class Enemy {
   #enter() {
     const g = this.g, a = this.act, A = g.audio, at = this.pos;
     if (a === 'slash') { g.fx.slash(V(at.x, at.y + 0.75, at.z), this.yaw); A.noise({ dur: 0.14, f: 1400, f2: 4200, type: 'bandpass', q: 1.5, v: 0.28, pos: at }); } else if (a === 'leap') { this.sq.v += 4; A.from(at, () => A.jump()); } else if (a === 'land') g.fx.burst(at, 5, 2, 'dust', { life: 0.4, size: 0.4 });
-    else if (a === 'roar') { if (this.age < 3) { A.roar(at); g.fx.addShake(0.5); } } else if (a && a !== 'wind' && a !== 'stun' && a !== 'fire' && this.type !== 'drone') A.charge(at);
+    else if (a === 'roar') { if (this.age < 3) { A.roar(at); g.fx.addShake(0.5); } } else if (a && a !== 'wind' && a !== 'stun' && a !== 'fire' && a !== 'open' && this.type !== 'drone') A.charge(at);
   }
   /** Endi shu qurilma boshqaradi: chala qolgan harakat bekor qilinadi */
   wake() { this.net = false; this.N = null; this.act = null; this.t = 0; this.fly = false; this.cd = rand(0.6, 1.6); this.vel.set(0, 0, 0); this.push.set(0, 0, 0); if (this.type !== 'drone' && this.hp < this.maxHp * 0.5) this.phase = 2; this.pickT = 0; }
@@ -197,7 +206,9 @@ export class Enemy {
     const dir = _e.set(0, 0, 0); this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = rand(1.2, 3); this.strafe *= -1; }
     let sp = this.speed; this.holdT ??= rand(5, 9); if (this.sees || !P.hidden) this.holdT = this.holdT > 0 && P.cover ? this.holdT : rand(5, 9); const hold = P.hidden && !this.sees && this.dist > 5 && this.dist < 17 && (this.holdT -= dt) > 0;
     if (this.act === 'aim') { sp = 0; const k = clamp(this.t / 0.6, 0, 1); this.heatT = k * 0.7; this.glowT = 1 + k * 2.4; if (this.sees) { this.#muzzle(this.burst % 2, _c); g.fx.sight(_c, P.center(_f), k); } if (this.t > 0.6) { this.act = 'fire'; this.burst = 3; this.t = 0.2; } }
-    else if (this.act === 'fire') { sp = 0; this.heatT = 0.6; this.glowT = 2; if (this.t > 0.16) { this.t = 0; this.burst--; this.sq.v -= 0.7; this.#shoot(this.burst % 2, 18, 6, 0.05); if (this.burst <= 0) { this.act = null; this.cd = rand(1.5, 2.6); if (Math.random() < 0.55) this.#cover(); } } }
+    else if (this.act === 'fire') { sp = 0; this.heatT = 0.6; this.glowT = 2; if (this.t > 0.16) { this.t = 0; this.burst--; this.sq.v -= 0.7; this.#shoot(this.burst % 2, 18, 6, 0.05); if (this.burst <= 0) { this.act = null; this.cd = rand(1.5, 2.6); if (!this.post && Math.random() < 0.55) this.#cover(); } } }
+    else if (this.post && !this.net) sp = this.#perch(dt, dir, sp);
+    else if (this.foot && !this.net && !this.sees && this.pos.y > 1.5) { dir.set(this.foot.x - this.pos.x, 0, this.foot.z - this.pos.z).normalize(); }          // konteynerdan tushadi
     else if (this.cov && (this.covT -= dt) > 0) { dir.subVectors(this.cov, this.pos).setY(0); if (dir.length() < 0.5) dir.set(0, 0, 0); else { dir.normalize(); sp *= 1.25; this.unjam(dt, dir); } if (this.covT < 0.05 || (this.cd <= 0 && this.sees)) this.cov = null; }
     // O'yinchi pana ortida: darrov aylanib o'tmaydi, bir necha soniya joyida poylab turadi, keyin yaqinlashadi
     else if (hold) { dir.set(Math.cos(this.toP) * this.strafe, 0, -Math.sin(this.toP) * this.strafe); sp *= 0.35; }
@@ -211,20 +222,63 @@ export class Enemy {
     const pitch = this.sees ? -Math.atan2(this.dy + 0.95 - 1.25, Math.max(1, this.dist)) : 0.5, rec = this.act === 'fire' ? Math.max(0, 0.1 - this.t) * 2.5 : 0; this.m.body.rotation.x -= rec * 0.5;
     this.m.arms.forEach((a, i) => { a.rotation.x = damp(a.rotation.x, this.act ? pitch : this.sees ? pitch + 0.25 : 0.7, 14, dt); a.position.z = 0.02 - (this.burst % 2 === i ? rec : 0); }); this.m.head.rotation.x = pitch * 0.6; this.m.head.rotation.y = damp(this.m.head.rotation.y, clamp(wrapAngle(this.toP - this.yaw), -0.9, 0.9), 9, dt);
   }
+  /** Konteyner tepasidagi otuvchi: joyiga boradi, sakrab chiqadi va o'sha yerdan otadi. O'yinchini uzoq ko'rmasa, pastga tushib oddiy otuvchiga aylanadi */
+  #perch(dt, dir, sp) {
+    const p = this.pos, q = this.post, f = this.foot, w = this.g.world, ready = this.cd <= 0 && this.sees && this.age > 1 && !this.P.dead && this.grounded; this.hop -= dt;
+    if (!this.grounded && this.hop > -0.3) { dir.set(q.x - p.x, 0, q.z - p.z); const l = dir.length(); if (l > 0.05) dir.divideScalar(l); return clamp(l / Math.max(this.hop, 0.12), 0, 7); }
+    if (p.y > q.y - 0.6) {
+      this.postT = this.sees ? 0 : this.postT + dt; if (this.postT > 8 || (this.dist < 2.6 && Math.abs(this.dy) < 1)) { this.post = null; this.postT = 0; }
+      if (ready && this.dist < 27) { this.#aimAt(); return 0; } dir.set(q.x + this.strafe * 0.7 - p.x, 0, q.z - p.z); if (dir.length() < 0.25) dir.set(0, 0, 0); else dir.normalize(); return sp * 0.45;
+    }
+    if ((this.postT += dt) > 24) { this.post = null; this.postT = 0; } if (ready && this.dist < 13) { this.#aimAt(); return 0; }
+    const dx = f.x - p.x, dz = f.z - p.z, l = Math.hypot(dx, dz); if (l < 0.5 && this.grounded) { const h = q.y - p.y, vy = (this.vel.y = Math.sqrt(44 * (h + 0.7))); this.hop = (vy + Math.sqrt(vy * vy - 44 * h)) / 22; this.grounded = false; this.sq.v += 4; this.postT = 0; this.g.audio.from(p, () => this.g.audio.jump()); return 0; }
+    if (l < 1.6) dir.set(dx / l, 0, dz / l); else { w.flowDir(p, false, dir, f.flow); this.unjam(dt, dir); } return sp * 1.5;
+  }
+  #aimAt() { this.act = 'aim'; this.t = 0; this.g.audio.charge(this.pos); }
   #muzzle(side, out) { const s = side ? 0.43 : -0.43, c = Math.cos(this.yaw), q = Math.sin(this.yaw); return out.set(this.pos.x + s * c + 0.72 * q, this.pos.y + 1.2, this.pos.z - s * q + 0.72 * c); }
   #shoot(side, speed, dmg, err) {
     const g = this.g, o = this.#muzzle(side, V()), P = this.P, tgt = P.center(V()); const l = o.distanceTo(tgt) / speed * 0.55; tgt.x += P.vel.x * l; tgt.z += P.vel.z * l;
     const v = tgt.sub(o).normalize(); v.x += rand(-err, err); v.y += rand(-err, err); v.z += rand(-err, err); g.enemyShot(o, v.multiplyScalar(speed), dmg, 0.1, this); g.fx.flash(o, 0.9, 'red', 0.08); g.audio.laser(o);
   }
 
+  /** Qalqonli: sekin keladi va sekin buriladi. Yaqinda qalqoni bilan urib yuboradi, shundan keyin bir oz ochilib qoladi */
+  _guard(dt, g, P) {
+    const dir = _e.set(0, 0, 0), m = this.m, S = m.shield; let sz = 0, sx = 0, ry = 0, bx = 0.05, low = 0.05, arm = -0.12;
+    const turn = (v) => { if (!this.net) this.yaw += clamp(wrapAngle(this.toP - this.yaw), -v * dt, v * dt); };
+    if (this.act === 'brace') { this.heatT = 0.7; this.glowT = 2.4; sz = -0.16; bx = -0.16; low = 0.12; this.sqT = 0.92; this.steer(dt, dir, 0, 0, this.yaw); turn(2.4); if (this.t > 0.55) { this.act = 'bash'; this.t = 0; this.hitDone = false; this.push.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(13); this.sq.v += 2; g.audio.from(this.pos, () => g.audio.dash()); } }
+    else if (this.act === 'bash') { this.heatT = 0.5; sz = 0.3; bx = 0.34; this.steer(dt, dir, 0, 0, this.yaw); if (!this.hitDone && this.dist < 1.75 && Math.abs(this.dy) < 1.5 && Math.abs(wrapAngle(this.toP - this.yaw)) < 1) { this.hitDone = true; if (P.hurt(18, this.pos)) { P.vel.x += Math.sin(this.yaw) * 11; P.vel.z += Math.cos(this.yaw) * 11; P.vel.y = Math.max(P.vel.y, 3.5); g.audio.clang(this.pos); } } if (this.t > 0.35) { this.act = 'open'; this.t = 0; } }
+    else if (this.act === 'open') { sx = -0.44; ry = -1; sz = -0.2; bx = 0.2; low = 0.14; arm = 0.6; this.glowT = 0.6; this.steer(dt, dir, 0, 0, this.yaw); if (this.t > 1.1) { this.act = null; this.cd = rand(1, 1.8); } }
+    else if (!this.net) {
+      this.path(dir); if (this.dist < 1.5 && Math.abs(this.dy) < 1) dir.set(0, 0, 0); this.unjam(dt, dir); const face = this.sees && this.dist < 24 ? this.toP : dir.lengthSq() ? Math.atan2(dir.x, dir.z) : this.yaw; this.steer(dt, dir, this.speed, 0, this.yaw); this.yaw += clamp(wrapAngle(face - this.yaw), -0.95 * dt, 0.95 * dt);
+      if (this.cd <= 0 && this.dist < 2.6 && Math.abs(this.dy) < 1.2 && !P.dead && Math.abs(wrapAngle(this.toP - this.yaw)) < 0.6) { this.act = 'brace'; this.t = 0; g.audio.charge(this.pos); }
+    }
+    this.move(dt); m.walk(dt, this.lx, this.lz, { lean: 0.08, sway: 1.2, low: this.low = damp(this.low || 0, low, 9, dt), grounded: this.grounded }); this.#step(0.2);
+    this.bx = damp(this.bx || 0, bx, 12, dt); m.body.rotation.x += this.bx; m.head.rotation.y = damp(m.head.rotation.y, clamp(wrapAngle(this.toP - this.yaw), -0.8, 0.8), 8, dt); m.arms.forEach((a, i) => { a.rotation.x = damp(a.rotation.x, i ? arm + Math.cos(m.ph) * 0.2 * m.run : -0.2, 12, dt); a.rotation.y = damp(a.rotation.y, i ? 0 : 0.6 + ry * 0.5, 12, dt); });
+    this.shK = damp(this.shK || 0, 0, 11, dt); S.position.set(damp(S.position.x, sx, 11, dt), 0.99 + Math.cos(m.ph * 2) * 0.02 * m.run - this.low * 0.4, damp(S.position.z, SH.z + sz, 16, dt) - this.shK * 0.07); S.rotation.set(this.shK * -0.07 - this.bx * 0.2, damp(S.rotation.y, ry, 11, dt), 0); this.flash = Math.max(this.flash, this.shK * 0.35);
+  }
+
+  /** Portlovchi: yugurib keladi, yaqinda bir zum turib portlaydi. Uzoqdan otilsa, zaryadi yonidagi robotlarni ham olib ketadi */
+  _bomber(dt, g, P) {
+    const dir = _e.set(0, 0, 0), m = this.m; let sp = this.speed, lean = 0.3, sq = 1; const near = clamp(1 - (this.dist - 3) / 14, 0, 1);
+    if (this.act === 'fuse') { const k = clamp(this.t / 0.75, 0, 1); this.heatT = 0.3 + k * 0.9; this.glowT = Math.sin(this.t * (26 + k * 50)) > 0 ? 3.4 : 0.8; sq = 1 + k * 0.16; sp *= 0.32 * (1 - k); if (!this.net) dir.set(Math.sin(this.toP), 0, Math.cos(this.toP)); if ((this.beepT -= dt) <= 0) { this.beepT = 0.14 - k * 0.08; g.audio.beep(this.pos, 1300 + k * 900); } if (this.t > 0.75 && g.auth && !this.net) { g.burst(this); return; } }
+    else {
+      this.glowT = Math.sin(this.age * (5 + near * 16)) > 0.1 ? 2.1 : 0.55; if ((this.beepT = (this.beepT ?? 0) - dt) <= 0) { this.beepT = 0.85 - near * 0.6; if (this.far < 24) g.audio.beep(this.pos, 1050); }
+      if (!this.net) {
+        this.path(dir); this.unjam(dt, dir); if (this.dist > 4 && this.dist < 16 && this.sees) { const a = Math.sin(this.age * 2.6 + this.orbit) * 0.5, c = Math.cos(a), q = Math.sin(a), x = dir.x * c + dir.z * q, z = dir.z * c - dir.x * q; if (g.world.walkClear(this.pos, _f.set(this.pos.x + x * 1.6, this.pos.y, this.pos.z + z * 1.6))) dir.set(x, 0, z); }
+        const under = this.dy > 1 && this.dist < 1.6; if (!P.dead && this.age > 0.8 && this.grounded && (under || (this.dist < 2.5 && Math.abs(this.dy) < 1.4 && this.sees))) { this.act = 'fuse'; this.t = 0; this.beepT = 0; g.audio.charge(this.pos); }
+      }
+    }
+    this.sqT = sq; this.steer(dt, dir, sp, 10); this.move(dt); m.walk(dt, this.lx, this.lz, { lean, sway: 1.5, grounded: this.grounded }); this.#step(0.05); m.head.rotation.x = damp(m.head.rotation.x, -0.25, 8, dt); m.arms.forEach((a, i) => { a.rotation.x = damp(a.rotation.x, this.act ? -1.2 : (i ? 1 : -1) * Math.cos(m.ph) * 0.7 * m.run, 18, dt); });
+  }
+
   _drone(dt, g, P) {
     if (!this.net) {
     this.orbit += dt * 0.55 * this.strafe; this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = rand(2, 5); this.strafe *= -1; }
-    const R = 8.5, tx = clamp(P.pos.x + Math.sin(this.orbit) * R, -28.5, 28.5), tz = clamp(P.pos.z + Math.cos(this.orbit) * R, -28.5, 28.5); _e.set(tx - this.pos.x, 0, tz - this.pos.z); const l = _e.length(); if (l > 1) _e.divideScalar(l);
+    const R = 8.5, q0 = g.world.pin(_e.set(P.pos.x + Math.sin(this.orbit) * R, 0, P.pos.z + Math.cos(this.orbit) * R), 1.5), gate = g.world.map.fly?.(this.pos, q0) || 0; _e.set(q0.x - this.pos.x, 0, q0.z - this.pos.z); const l = _e.length(); if (l > 1) _e.divideScalar(l);
     this.vel.x = damp(this.vel.x, _e.x * this.speed, 2.6, dt); this.vel.z = damp(this.vel.z, _e.z * this.speed, 2.6, dt); this.push.multiplyScalar(Math.exp(-5 * dt));
     this.pos.x += (this.vel.x + this.push.x) * dt; this.pos.z += (this.vel.z + this.push.z) * dt; const w = g.world;
-    const hh = Math.max(w.ground(this.pos.x, this.pos.z, 1.1, 90), w.ground(this.pos.x + this.vel.x * 0.5, this.pos.z + this.vel.z * 0.5, 1.1, 90)), floor = hh > 7 ? 0 : hh;
-    this.pos.y = damp(this.pos.y, Math.max(floor + 1.5, P.pos.y + 3) + Math.sin(this.age * 2.2 + this.orbit) * 0.3, 2.4, dt); const q = _f.set(this.pos.x, this.pos.y - 0.4, this.pos.z); w.resolve(q, 0.6, 0.8); this.pos.x = q.x; this.pos.z = q.z;
+    const hh = Math.max(w.ground(this.pos.x, this.pos.z, 1.1, w.map.top || 90), w.ground(this.pos.x + this.vel.x * 0.5, this.pos.z + this.vel.z * 0.5, 1.1, w.map.top || 90)), floor = hh > 7 ? 0 : hh;
+    this.pos.y = damp(this.pos.y, (gate || Math.min(Math.max(floor + 1.5, P.pos.y + 3), w.map.top || 90)) + Math.sin(this.age * 2.2 + this.orbit) * 0.3, 2.4, dt); const q = _f.set(this.pos.x, this.pos.y - 0.4, this.pos.z); w.resolve(q, 0.6, 0.8); this.pos.x = q.x; this.pos.z = q.z;
     this.yaw = dampAngle(this.yaw, this.toP, 6, dt);
     }
     if (this.act === 'aim') {
@@ -267,7 +321,7 @@ export class Enemy {
   }
   /** O'yinchi yonidagi boss sig'adigan joy */
   #landing() {
-    const w = this.g.world, P = this.P.pos; let bd = 1e9; this.j1 = null; for (let i = 0; i < 24; i++) { const a = (i / 8) * Math.PI * 2, r = [0, 2, 3.6][(i / 8) | 0], x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r; if (Math.abs(x) > 27 || Math.abs(z) > 27) continue; const k = w.cell(x, z); if (!w.wide[k] || w.flowBig.dist[k] < 0 || r >= bd) continue; bd = r; this.j1 = V(Math.floor(x) + 0.5, 0, Math.floor(z) + 0.5); } return !!this.j1;
+    const w = this.g.world, P = this.P.pos; let bd = 1e9; this.j1 = null; for (let i = 0; i < 24; i++) { const a = (i / 8) * Math.PI * 2, r = [0, 2, 3.6][(i / 8) | 0], x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r; if (!w.open(x, z, 3)) continue; const k = w.cell(x, z); if (!w.wide[k] || w.flowBig.dist[k] < 0 || r >= bd) continue; bd = r; this.j1 = V(Math.floor(x) + 0.5, 0, Math.floor(z) + 0.5); } return !!this.j1;
   }
   #volley(n) {
     const g = this.g, P = this.P, o = V(-1.35, 2.5, 1.6).applyAxisAngle(V(0, 1, 0), this.yaw).add(this.pos), base = P.center(V()).sub(o).normalize(), cnt = this.phase === 2 ? 7 : 5;

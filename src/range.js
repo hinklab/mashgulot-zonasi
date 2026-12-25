@@ -47,10 +47,10 @@ class Target {
   #place() {
     const P = this.g.player.pos, b = this.box, w = this.g.world, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => ({ x, z, k: x * (cx - P.x) + z * (cz - P.z) + rand(-3, 3) })).sort((p, q) => q.k - p.k);
     for (const s of sides) {
-      const hx = (b.x1 - b.x0) / 2, hz = (b.z1 - b.z0) / 2, off = (s.x ? hx : hz) + 0.5, L = s.x ? hz : hx, k = rand(-1, 1) * Math.max(0, L - 0.6), x = cx + s.x * off + s.z * k, z = cz + s.z * off + s.x * k; if (Math.abs(x) > 29 || Math.abs(z) > 29) continue;
+      const hx = (b.x1 - b.x0) / 2, hz = (b.z1 - b.z0) / 2, off = (s.x ? hx : hz) + 0.5, L = s.x ? hz : hx, k = rand(-1, 1) * Math.max(0, L - 0.6), x = cx + s.x * off + s.z * k, z = cz + s.z * off + s.x * k; if (!w.inside(x, z, 1)) continue;
       _c.set(x, 0.1, z); w.resolve(_c, 0.3, 1); if (Math.hypot(_c.x - x, _c.z - z) > 0.05) continue;
       // Yonidan chiqish: burchakdan narigi joy ochiq bo'lsa
-      if (Math.random() < 0.45) for (const e of Math.random() < 0.5 ? [1, -1] : [-1, 1]) { const ux = cx + s.x * off + s.z * e * (L + 0.75), uz = cz + s.z * off + s.x * e * (L + 0.75); _c.set(ux, 0.1, uz); w.resolve(_c, 0.4, 1.8); if (Math.hypot(_c.x - ux, _c.z - uz) > 0.02 || Math.abs(ux) > 29 || Math.abs(uz) > 29) continue; const i = L - 0.6; this.a = V(cx + s.x * off + s.z * e * i, 1.35, cz + s.z * off + s.x * e * i); this.b = V(ux, 1.35, uz); return true; }
+      if (Math.random() < 0.45) for (const e of Math.random() < 0.5 ? [1, -1] : [-1, 1]) { const ux = cx + s.x * off + s.z * e * (L + 0.75), uz = cz + s.z * off + s.x * e * (L + 0.75); _c.set(ux, 0.1, uz); w.resolve(_c, 0.4, 1.8); if (Math.hypot(_c.x - ux, _c.z - uz) > 0.02 || !w.inside(ux, uz, 1)) continue; const i = L - 0.6; this.a = V(cx + s.x * off + s.z * e * i, 1.35, cz + s.z * off + s.x * e * i); this.b = V(ux, 1.35, uz); return true; }
       this.a = V(x, b.y1 - 0.75, z); this.b = V(x, b.y1 + 0.62, z); return true;
     }
     return false;

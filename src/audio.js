@@ -63,6 +63,9 @@ export class Sound {
   }
   /** Qalqonga tekkan o'q */
   shield(pos) { this.tone({ dur: 0.22, f: 1500, f2: 620, type: 'sine', v: 0.16, pos }); this.noise({ dur: 0.09, f: 3600, f2: 1400, type: 'bandpass', q: 5, v: 0.22, pos }); }
+  /** Robot qalqoniga tekkan o'q: jarangdor temir */
+  clang(pos) { const k = rand(0.92, 1.1); this.tone({ dur: 0.16, f: 640 * k, f2: 560 * k, type: 'square', v: 0.07, pos }); this.tone({ dur: 0.26, f: 1730 * k, f2: 1600 * k, type: 'triangle', v: 0.12, pos }); this.noise({ dur: 0.05, f: 3200, type: 'bandpass', q: 3, v: 0.3, pos }); }
+  beep(pos, f = 1200) { this.tone({ dur: 0.05, f, type: 'square', v: 0.09, pos }); }
   shieldOn() { [330, 495, 660, 990].forEach((f, i) => this.tone({ at: i * 0.05, dur: 0.3, f, type: 'sine', v: 0.14 })); }
   shieldOff() { this.tone({ dur: 0.35, f: 620, f2: 180, type: 'sine', v: 0.15 }); }
   /** Nishon ko'tarildi / sindi */
@@ -88,6 +91,16 @@ export class Sound {
   skid() { this.noise({ dur: 0.15, f: 1500, f2: 420, type: 'bandpass', q: 1.4, v: 0.26 }); }
   dash() { this.noise({ dur: 0.28, f: 700, f2: 2400, type: 'bandpass', q: 1.2, v: 0.32 }); }
   pickup() { [523, 659, 880].forEach((f, i) => this.tone({ at: i * 0.06, dur: 0.14, f, type: 'triangle', v: 0.16 })); }
+  /** Tunel: chiroq yonishi, temir eshik yopilishi, yo'l ochilishi */
+  lamp() { this.noise({ dur: 0.05, f: 2600, f2: 900, type: 'bandpass', q: 4, v: 0.22 }); this.tone({ dur: 0.35, f: 118, f2: 112, type: 'sawtooth', v: 0.035 }); }
+  /** Generator ishga tushdi */
+  power(pos) { this.noise({ dur: 0.12, f: 1500, f2: 300, v: 0.5, pos }); this.tone({ at: 0.08, dur: 1.6, f: 34, f2: 96, type: 'sawtooth', v: 0.16, pos }); this.tone({ at: 0.5, dur: 1.4, f: 190, f2: 380, type: 'triangle', v: 0.1, pos }); this.noise({ at: 0.1, dur: 1.5, f: 200, f2: 700, type: 'bandpass', q: 2, v: 0.3, pos }); }
+  gate(pos) { this.noise({ dur: 0.4, f: 420, f2: 60, v: 0.7 }); this.tone({ dur: 0.32, f: 82, f2: 34, v: 0.55 }); this.noise({ at: 0.06, dur: 0.18, f: 1900, f2: 700, type: 'bandpass', q: 4, v: 0.2 }); }
+  opened() { [392, 587, 784].forEach((f, i) => this.tone({ at: i * 0.1, dur: 0.3, f, type: 'triangle', v: 0.17 })); this.noise({ at: 0.15, dur: 1.1, f: 300, f2: 520, type: 'bandpass', q: 2, v: 0.3 }); }
+  /** Poyezd: uzoq gudok, ogohlantiruvchi jom va o'tib ketishi */
+  horn(pos) { for (const [f, at] of [[233, 0], [277, 0.02], [349, 0.04]]) { this.tone({ at, dur: 0.5, f, f2: f * 0.98, type: 'sawtooth', v: 0.13, pos }); this.tone({ at: at + 0.62, dur: 1.1, f, f2: f * 0.94, type: 'sawtooth', v: 0.15, pos }); } }
+  bell(pos) { this.tone({ dur: 0.3, f: 1180, type: 'triangle', v: 0.2, pos }); this.tone({ dur: 0.16, f: 2360, type: 'sine', v: 0.08, pos }); }
+  train(pos) { this.noise({ dur: 3.4, f: 240, f2: 900, v: 0.9 }); this.tone({ dur: 3.2, f: 52, f2: 44, type: 'sawtooth', v: 0.3 }); this.noise({ at: 0.2, dur: 2.6, f: 2600, f2: 3600, type: 'bandpass', q: 2, v: 0.14, pos }); for (let i = 0; i < 9; i++) for (const d of [0, 0.1]) this.noise({ at: 0.5 + i * 0.29 + d, dur: 0.06, f: 900, f2: 300, v: 0.42 }); }
   ring() { [660, 880, 1320].forEach((f, i) => this.tone({ at: i * 0.11, dur: 0.22, f, type: 'triangle', v: 0.16 })); }
   ui() { this.tone({ dur: 0.05, f: 680, type: 'triangle', v: 0.13 }); }
   wave() { [147, 147, 220].forEach((f, i) => this.tone({ at: i * 0.17, dur: 0.32, f, type: 'sawtooth', v: 0.15 })); }

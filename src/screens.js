@@ -1,5 +1,7 @@
 import { COLORS, FOE, ally } from './mate.js';
 import { WINS } from './duel.js';
+import { WEAPONS } from './weapons.js';
+import { SOON, levelTitle } from './levels.js';
 const $ = (id) => document.getElementById(id);
 const num = (n) => Math.round(n).toLocaleString('ru');
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
@@ -14,8 +16,12 @@ const ICONS = {
   hp: 'M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5c-4.4-1.6-7.5-4.9-7.5-9.5V6zM12 8.5v6M9 11.5h6',
   reload: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4M12 8v4.2l2.8 1.8',
 };
+const svg = (d, cls) => { const v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(v.namespaceURI, 'path'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); if (cls) v.setAttribute('class', cls); p.setAttribute('d', d); v.append(p); return v; };
+/** n ta yongan yulduz. fresh - hozirgina olingan, birma-bir chiqadi */
+const stars = (n, fresh) => { const b = el('span', 'stars' + (fresh ? ' fresh' : '')); b.setAttribute('role', 'img'); b.setAttribute('aria-label', `3 yulduzdan ${n} tasi`); b.append(...[0, 1, 2].map((i) => svg('M12 2.6l2.9 6.1l6.6.9l-4.8 4.6l1.2 6.6L12 17.6l-5.9 3.2l1.2-6.6L2.500 9.600l6.600-.9z', i < n ? 'on' : ''))); return b; };
+const lock = () => svg('M7 10.500V8a5 5 0 0 1 10 0v2.500M5.500 10.500h13v9.500h-13zM12 14v2.500', 'lock');
 const NEXT = { 2: 'otuvchi robotlar qo\u2018shiladi', 3: 'dronlar qo\u2018shiladi', 4: 'dushmanlar yanada ko\u2018p', 5: 'oxirgi jang, boss keladi' };
-const SCREENS = ['menu', 'coop', 'friends', 'settings', 'confirm', 'paused', 'upgrade', 'end'];
+const SCREENS = ['menu', 'coop', 'friends', 'settings', 'confirm', 'paused', 'levels', 'upgrade', 'end'];
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 /** Jangdan tashqari ekranlar: menyu, sozlamalar, pauza, tasdiqlash, kuchaytirish, natija */
@@ -23,9 +29,9 @@ export class Screens {
   constructor(g) {
     this.g = g; this.name = ''; this.safeT = 0; this.back = null;
     const on = (id, f) => { $(id).onclick = f; };
-    on('play', () => { g.gyro.ask(); g.start(); }); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.start(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => g.toMenu());
+    on('play', () => this.levels()); on('lvBack', () => this.show('menu', $('play'))); on('lvPick', () => g.claim(() => this.levels())); on('next', () => (g.prog.owed ? g.claim((u) => { this.#after(u); this.show('end'); }) : g.net.room ? g.net.next(this.#nextLv()) : g.open(this.#nextLv()))); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.again(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => { const c = g.camp && !g.net.room; g.toMenu(); if (c) this.levels(); });
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
-    on('restart', () => (g.range ? g.start('range') : this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.start()))); on('quit', () => (g.range ? g.toMenu() : g.net.on ? this.confirm(g.duel ? 'Jangdan chiqasizmi?' : 'Xonadan chiqasizmi?', 'Chiqish', () => g.toMenu(), g.duel ? (g.duel.alive[0] > 1 || g.duel.big ? 'Jamoangiz jangni sizsiz davom ettiradi.' : 'Chiqsangiz, raqib g\u2018olib bo\u2018ladi.') : 'Sheriklaringiz jangni sizsiz davom ettiradi.') : this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu())));
+    on('restart', () => (g.range ? g.start('range') : this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.again()))); on('quit', () => (g.range ? g.toMenu() : g.net.on ? this.confirm(g.duel ? 'Jangdan chiqasizmi?' : 'Xonadan chiqasizmi?', 'Chiqish', () => g.toMenu(), g.duel ? (g.duel.alive[0] > 1 || g.duel.big ? 'Jamoangiz jangni sizsiz davom ettiradi.' : 'Chiqsangiz, raqib g\u2018olib bo\u2018ladi.') : 'Sheriklaringiz jangni sizsiz davom ettiradi.') : this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu())));
     on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
     $('full').hidden = !document.fullscreenEnabled; $('addHome').hidden = document.fullscreenEnabled || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
     document.querySelectorAll('[data-set]').forEach((i) => {
@@ -73,7 +79,7 @@ export class Screens {
   invited() { const d = /^#dost=(\d{8})$/.exec(location.hash); if (d && this.g.net.ready) { history.replaceState(null, '', location.pathname + location.search); this.friends(d[1]); return; } const m = /^#xona=(\d{5})$/.exec(location.hash); if (!m || !this.g.net.ready) return; $('coCode').value = m[1]; this.coop(); if ($('coName').value) this.#at($('coJoin')); else $('coName').focus(); }
   friends(code) { this.back = null; this.show('friends'); this.g.pals.open(code); }
   /** Xona ochish va kod bilan kirish; do'stlar oynasidagi chaqiruv va taklif ham shu yerdan o'tadi */
-  host() { if (this.name !== 'coop') this.coop(); return this.#enter((n) => this.g.net.create(n, this.mode)); }
+  host() { if (this.name !== 'coop') this.coop(); return this.#enter((n) => this.g.net.create(n, this.mode === 'duel' ? 'duel' : 'level', this.g.prog.load().current.id)); }
   enter(code) { this.coop(); return this.#enter((n) => this.g.net.join(code, n)); }
   coop(text = '') { const n = $('coName'); if (!n.value) n.value = this.g.name; this.lobby(); this.show('coop'); this.#say(text, !!text); }
   /** Navbatda nechta odam yig'ildi */
@@ -90,18 +96,26 @@ export class Screens {
   #say(t, bad) { $('coMsg').textContent = t; $('coMsg').className = bad ? 'bad' : ''; }
   async #share() {
     const r = this.g.net.room; if (!r) return; const url = `${location.origin}${location.pathname}#xona=${r.code}`;
-    try { if (this.g.touch.on && navigator.share) await navigator.share({ title: 'Mashg\u2018ulot Zonasi', text: `Xonamga kiring. Kod: ${r.code}`, url }); else { await navigator.clipboard.writeText(url); this.#say('Havola nusxalandi. Uni do\u2018stingizga yuboring.'); } } catch (e) { if (e?.name !== 'AbortError') this.#say(`Nusxalab bo\u2018lmadi. Kodni ayting: ${r.code}`, true); }
+    try { if (this.g.touch.on && navigator.share) await navigator.share({ title: 'Mashg\u2018ulot Zonasi', text: `Xonamga kiring. ${r.lv ? levelTitle(r.lv) + '. ' : ''}Kod: ${r.code}`, url }); else { await navigator.clipboard.writeText(url); this.#say('Havola nusxalandi. Uni do\u2018stingizga yuboring.'); } } catch (e) { if (e?.name !== 'AbortError') this.#say(`Nusxalab bo\u2018lmadi. Kodni ayting: ${r.code}`, true); }
   }
   /** Xona holati o'zgardi */
   lobby(text) {
-    this.g.pals?.render();
+    this.g.pals?.render(); if (this.name === 'end' && this.g.camp && this.g.net.room) this.#after();        // egalik natija oynasi ochiqligida o'tgan bo'lishi mumkin
     const N = this.g.net, seek = N.seek && !(N.room?.list.length >= this.g.lastSize * 2), r = seek ? null : N.room, was = !$('coRoom').hidden, D = this.mode === 'duel'; $('coForm').hidden = !!r || seek; $('coFind').hidden = !seek; $('coRoom').hidden = !r; $('coBack').textContent = seek ? 'Bekor qilish' : r ? 'Xonadan chiqish' : 'Orqaga';
     $('coT').textContent = r ? (N.duel ? 'Raqiblarga qarshi' : 'Sheriklar bilan') : 'Onlayn o\u2018yin'; if (seek && this.name === 'coop') this.#at($('coBack'));
-    if (!r) { $('coKo').textContent = D ? `Robotsiz, 1x1 dan 4x4 gacha. ${WINS} raund yutgan jamoa g\u2018olib bo\u2018ladi.` : '4 kishigacha birga robotlarga qarshi jang qilasiz.'; $('coFindB').hidden = $('coSize').hidden = !D; $('coFindB').textContent = `Raqib topish: ${this.g.lastSize}x${this.g.lastSize}`; $('coNew').classList.toggle('main', !D); $('coActs').classList.toggle('two', D); return; } if (N.duel) { this.#duelRoom(r, text, was); return; } $('coNum').parentNode.hidden = $('coList').hidden = false; $('coTeams').hidden = $('coSwap').hidden = true; $('coGo').className = ''; const lead = r.host === r.you, n = r.list.length;
+    if (!r) { $('coKo').textContent = D ? `Robotsiz, 1x1 dan 4x4 gacha. ${WINS} raund yutgan jamoa g\u2018olib bo\u2018ladi.` : '4 kishigacha birga level o\u2018tasiz. Levelni xona ochgan odam tanlaydi.'; $('coFindB').hidden = $('coSize').hidden = !D; $('coFindB').textContent = `Raqib topish: ${this.g.lastSize}x${this.g.lastSize}`; $('coNew').classList.toggle('main', !D); $('coActs').classList.toggle('two', D); return; } $('coLv').hidden = N.duel; if (N.duel) { this.#duelRoom(r, text, was); return; } this.#pickLevel(r); $('coNum').parentNode.hidden = $('coList').hidden = false; $('coTeams').hidden = $('coSwap').hidden = true; $('coGo').className = ''; const lead = N.own, n = r.list.length, busy = r.list.some((x) => x.b && x.s !== r.you);
     $('coNum').textContent = r.code; $('coLink').textContent = this.g.touch.on && navigator.share ? 'Havolani yuborish' : 'Havolani nusxalash';
-    $('coList').replaceChildren(...r.list.map((x) => { const li = el('li', '', x.n); li.style.setProperty('--c', COLORS[x.s]); const t = [x.s === r.you ? 'siz' : '', x.s === r.host ? 'xona egasi' : ''].filter(Boolean).join(', '); if (t) li.append(el('span', '', t)); return li; }));
-    $('coStart').textContent = 'Boshlash'; $('coStart').hidden = !lead; $('coStart').disabled = n < 2 || r.started; this.#say(text ?? (r.started ? 'Jang tugashi kutilmoqda.' : lead ? (n < 2 ? 'Do\u2018stingiz kirishini kuting. Unga kod yoki havolani yuboring.' : '') : 'Xona egasi boshlashini kuting.'));
+    $('coList').replaceChildren(...r.list.map((x) => { const li = el('li', '', x.n); li.style.setProperty('--c', COLORS[x.s]); const t = [x.s === r.you ? 'siz' : '', x.s === (r.own ?? r.host) ? 'xona egasi' : '', x.b && x.s !== r.you ? 'natija oynasida' : ''].filter(Boolean).join(', '); if (t) li.append(el('span', '', t)); return li; }));
+    $('coStart').textContent = 'Boshlash'; $('coStart').hidden = !lead; $('coStart').disabled = n < 2 || r.started; this.#say(text ?? (r.started ? 'Jang tugashi kutilmoqda.' : lead ? (n < 2 ? 'Do\u2018stingiz kirishini kuting. Unga kod yoki havolani yuboring.' : N.nx && busy ? 'Sheriklaringiz qaytishi bilan boshlanadi.' : '') : 'Xona egasi boshlashini kuting.'));
     if (this.name === 'coop' && (!was || !$('coop').contains(document.activeElement))) this.#at(lead && n > 1 ? $('coStart') : $('coLink'));
+  }
+  /** Level tanlash: xona egasida tugmalar, sheriklarda faqat nomi. Kuchi yetmagan odamga vaqtincha nima berilishi shu yerda yoziladi */
+  #pickLevel(r) {
+    const N = this.g.net, p = this.g.prog, lv = N.level, own = N.own && !r.started, box = $('coLvP'), key = p.all.map((l) => (p.open(l) ? 1 : 0)).join(''); box.hidden = !own;
+    if (own && box.dataset.key !== key) {
+      box.dataset.key = key; box.style.setProperty('--n', p.all.length); box.replaceChildren(...[...p.all, null].map((l, i) => { const b = el('label'), q = el('input'), s = el('span', l ? '' : 'yard'); q.type = 'radio'; q.name = 'colv'; q.value = l ? l.id : ''; q.disabled = !!l && !p.open(l); q.setAttribute('aria-label', l ? `${i + 1}-level: ${l.name}${q.disabled ? ', hali yopiq' : ''}` : 'Zavod'); q.disabled ? s.append(lock()) : (s.textContent = l ? i + 1 : 'Zavod'); q.onchange = () => N.pick(l); b.append(q, s); return b; }));
+    }
+    for (const q of box.querySelectorAll('input')) q.checked = q.value === (lv ? lv.id : ''); const L = lv ? p.loan(lv).names : []; $('coLvT').textContent = lv ? levelTitle(lv.id) : 'Zavod: 5 to\u2018lqin, oxirida boss'; $('coLvS').textContent = L.length ? `Shu level uchun sizga vaqtincha: ${L.join(', ')}` : ''; $('coLvS').hidden = !L.length;
   }
   /** Jang xonasi: chapda o'z jamoasi, o'ngda raqiblar. Ikkala tomonda odam bo'lib, hamma "Tayyorman" bossa, jang boshlanadi */
   #duelRoom(r, text, was) {
@@ -118,7 +132,7 @@ export class Screens {
   key(e) {
     const act = document.activeElement, c = e.code;
     if (e.repeat && (c === 'Space' || c === 'Enter')) { e.preventDefault(); return; }
-    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); else if (this.name === 'levels') $('lvBack').click(); else if (this.name === 'upgrade' && !$('upLater').hidden) $('upLater').click(); return; }
     const d = this.name === 'upgrade' && /^(?:Digit|Numpad)([123])$/.exec(c); if (d) { if (!this.#guarded()) $('cards').children[d[1] - 1]?.click(); return; }
     // Hech narsa tanlanmagan bo'lsa, Enter ekranning asosiy tugmasini bosadi
     if (c === 'Enter' || c === 'NumpadEnter') { if (!act?.matches('button, input, a')) { const L = this.#list(), b = L.find((x) => 'first' in x.dataset) || L.find((x) => x.classList.contains('main')); if (b && !this.#guarded()) { e.preventDefault(); b.click(); } } return; }
@@ -131,15 +145,30 @@ export class Screens {
     e.preventDefault(); this.#keys(true); const i = list.indexOf(act); list[i < 0 ? 0 : (i + step + list.length) % list.length].focus();
   }
 
-  #best() { const b = this.g.best, i = this.g.bestInfo; $('best').textContent = b ? `Rekord: ${num(b)} ochko` + (i ? ` \u2022 ${i.win ? 'g\u2018alaba' : i.wave + '-to\u2018lqin'} \u2022 ${i.time}` : '') : 'Hali rekord yo\u2018q. Birinchisini o\u2018rnating.'; }
+  #best() { const p = this.g.prog, b = this.g.best; $('best').textContent = [p.total ? `Yulduzlar: ${p.total}/${p.all.length * 3}` : '', b ? `Zavod rekordi: ${num(b)} ochko` : ''].filter(Boolean).join(' \u2022 ') || 'Birinchi level sizni kutmoqda.'; }
+  // ---------- levellar ----------
+  levels() {
+    const g = this.g, p = g.prog.load(), i = g.bestInfo, now = p.current; this.back = null; $('lvN').textContent = `${p.total}/${p.all.length * 3} yulduz`;
+    const cell = (cls, top, name, sub, label, f) => { const b = el('button', 'lv ' + cls), t = el('span', 'lvt'); t.append(...top); b.append(t, el('strong', '', name), el('small', '', sub)); b.setAttribute('aria-label', label); if (f) b.onclick = () => { g.gyro.ask(); f(); }; else b.disabled = true; return b; };
+    const L = p.all.map((l, k) => {
+      const open = p.open(l), s = p.stars(l), n = k + 1, sub = s ? `Eng yaxshi vaqt ${clock(p.levels[l.id].time)}` : open ? `${l.parts.length} bo\u2018lim` : `Avval ${k}-levelni o\u2018ting`;
+      const b = cell(l === now ? 'now' : open ? '' : 'shut', [el('b', '', n), open ? stars(s) : lock()], l.name, sub, `${n}-level: ${l.name}. ${s ? `3 yulduzdan ${s} tasi. ` : ''}${sub}`, open && (() => g.open(l))); if (l === now) b.dataset.first = ''; return b;
+    });
+    SOON.forEach((name, k) => { const n = p.all.length + k + 1; L.push(cell('shut', [el('b', '', n), lock()], name, 'Tez orada', `${n}-level: ${name}. Tez orada`)); });
+    const rec = g.best ? `Rekord: ${num(g.best)}` + (i ? ` \u2022 ${i.win ? 'g\u2018alaba' : i.wave + '-to\u2018lqin'}` : '') : '5 to\u2018lqin, oxirida boss'; L.push(cell('yard', [el('span', '', 'Alohida rejim')], 'Zavod', rec, `Zavod, alohida rejim. ${rec}`, () => g.start()));
+    $('lvG').replaceChildren(...L); const guns = WEAPONS.slice(0, p.guns).map((w) => w.name).join(', '), ups = p.list.map((u) => u.name + (u.n > 1 ? ` \u00d7${u.n}` : '')).join(', ');
+    $('lvU').textContent = p.total ? `Qurollar: ${guns}.` + (ups ? ` Kuchaytirishlar: ${ups}.` : '') : 'Har yangi level bitta doimiy kuchaytirish beradi, ayrimlari yangi qurol ham ochadi.';
+    $('lvPick').hidden = !p.owed; $('lvW').hidden = p.saved !== false; this.show('levels', $('lvG').querySelector('.now'));
+  }
   #stats(box, rows) { box.replaceChildren(...rows.map(([k, v]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', k)); return d; })); }
   #run() {
     const g = this.g, P = g.player; if (g.duel) { this.#stats($('pstats'), [['Raund', g.duel.round || '\u2013'], ['Hisob', g.duel.score], ['Aniqlik', P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) + '%' : '\u2013'], ['Vaqt', clock(g.playT)]]); $('pups').textContent = ''; return; } if (g.range) { this.#stats($('pstats'), [['Aniqlik', P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) + '%' : '\u2013'], ['Ochko', num(g.score)], ['Singan nishon', g.range.broken], ['Vaqt', clock(g.playT)]]); $('pups').textContent = ''; return; }
-    this.#stats($('pstats'), [['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
+    this.#stats($('pstats'), [g.camp ? ['Bo\u2018lim', `${g.camp.part + 1}/${g.camp.parts.length}`] : ['To\u2018lqin', g.wave ? `${g.wave}/5` : 'tayyorgarlik'], ['Ochko', num(g.score)], ['Yo\u2018q qilingan', g.kills], ['Vaqt', clock(g.playT)]]);
     const u = g.upgradeList().filter((x) => x.n); $('pups').textContent = u.length ? 'Kuchaytirishlar: ' + u.map((x) => x.name + (x.n > 1 ? ` \u00d7${x.n}` : '')).join(', ') : '';
   }
-  upgrades(list, wave, gun, cb) {
-    $('upS').textContent = (gun ? `Yangi qurol: ${gun.name}. ` : '') + `Keyingi: ${wave + 1}-to\u2018lqin, ${NEXT[wave + 1]}`;
+  /** o: { gun, wave } - zavodda to'lqin orasida, { title, text, later } - doimiy kuchaytirish */
+  upgrades(list, o, cb) {
+    const { gun, wave } = o; $('upT').textContent = o.title || 'Kuchaytirishni tanlang'; $('upN').hidden = !!o.title; $('upLater').hidden = !o.later; $('upLater').onclick = o.later || null; $('upS').textContent = o.text || (gun ? `Yangi qurol: ${gun.name}. ` : '') + `Keyingi: ${wave + 1}-to\u2018lqin, ${NEXT[wave + 1]}`;
     $('cards').replaceChildren(...list.map((u, i) => {
       const b = el('button', 'card'), top = el('span', 'ctop'), rows = el('span', 'crows'); if (u.why) { b.dataset.first = ''; b.classList.add('best'); }
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(svg.namespaceURI, 'path'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[u.id]); svg.append(p);
@@ -150,7 +179,7 @@ export class Screens {
   }
   /** Jang natijasi. how: win | lose | draw */
   endDuel(how, s) {
-    const win = how === 'win'; $('end').className = 'screen center ' + (win ? 'win' : how); $('endT').textContent = win ? 'G\u2018alaba!' : how === 'draw' ? 'Durang' : 'Mag\u2018lubiyat';
+    this.#acts(false, 'Bosh menyu'); const win = how === 'win'; $('end').className = 'screen center ' + (win ? 'win' : how); $('endT').textContent = win ? 'G\u2018alaba!' : how === 'draw' ? 'Durang' : 'Mag\u2018lubiyat';
     $('endS').textContent = s.quit === 'lost' ? `${s.foe} 30 soniya ichida qaytmadi, jang to\u2018xtatildi.` : s.quit ? `${s.foe} jangni tark etdi.` : how === 'draw' ? `${s.foe} bilan kuchingiz teng keldi.` : win ? `${s.foe} yengildi.` : `${s.foe} yutdi.`; $('endN').textContent = `${s.mine} : ${s.theirs}`; $('endU').textContent = 'raund'; $('endR').textContent = '';
     $('pips').setAttribute('aria-label', `${s.res.length} raunddan ${s.mine} tasini yutdingiz`); $('pips').hidden = !s.res.length; $('pips').style.setProperty('--n', Math.max(5, s.res.length)); $('pips').replaceChildren(...s.res.map((w, i) => el('i', w === s.me ? 'ok' : w < 0 ? '' : 'stop', i + 1)));
     this.#stats($('stats'), [['Yetkazilgan zarar', num(s.dealt)], ['Aniqlik', s.acc + '%'], ['Vaqt', s.time]]); $('endL').hidden = !s.big; $('again').textContent = s.quit ? 'Xonaga qaytish' : 'Revansh';
@@ -158,12 +187,28 @@ export class Screens {
     if (s.big) { const T = [false, true].map((f) => s.list.filter((x) => !!x.foe === f).sort((a, b) => b.kills - a.kills)), n = Math.max(T[0].length, T[1].length), L = []; for (let i = 0; i < n; i++) for (const t of T) { const x = t[i], li = el('li', x ? '' : 'gap'); if (x) { li.style.setProperty('--c', x.foe ? FOE : ally(x.slot)); li.append(el('b', '', x.name + (x.me ? ' (siz)' : '')), el('span', '', x.kills + ' ta raqib')); } else li.setAttribute('aria-hidden', 'true'); L.push(li); } $('endL').replaceChildren(...L); $('endL').classList.add('sides'); $('endL').setAttribute('aria-label', 'Kim nechta raqibni yiqitdi'); }
     $('endTip').hidden = how !== 'lose' || s.big; $('endTip').textContent = 'Maslahat: otganingizda raqib radarida ko\u2018rinasiz, otib joyingizni almashtiring.';
   }
+  /** Level natijasi: yulduzlar va yetishmagan yulduzni qanday olish */
+  endLevel(s) {
+    const g = this.g, w = WEAPONS[s.got.gun]; $('end').className = 'screen center win'; $('endT').textContent = `${s.n}-level o\u2018tildi!`; $('pips').hidden = true; this.#team(s.team); $('endU').textContent = ''; $('endN').replaceChildren(stars(s.stars, s.got.first || s.stars > s.got.was));
+    $('endS').textContent = s.got.gun ? `Yangi qurol: ${w.name}, ${w.info}. Endi u hamma levellarda sizda.` : `\u201c${s.name}\u201d tuneli tozalandi.` + (s.got.best ? ' Bu eng yaxshi vaqtingiz!' : '');
+    const x = g.prog.levels[g.level.id], more = [x.clean ? '' : 'yiqilmasdan o\u2018ting', x.fast ? '' : `${s.goal} dan tez o\u2018ting`].filter(Boolean).join(', '); $('endR').textContent = more ? 'Yana yulduz uchun: ' + more : 'Bu levelning uchala yulduzi sizda'; $('endR').classList.toggle('rec', !more);
+    this.#stats($('stats'), [['Vaqt', s.time], [s.team ? 'Jamoa yiqildi' : 'Yiqilish', s.falls], ['Aniqlik', s.acc + '%']]); $('again').textContent = s.team ? 'Xonaga qaytish' : 'Qayta o\u2018ynash'; $('endTip').hidden = true; this.#after();
+  }
+  /** Sheriklar bilan o'yin natijasi: kim nechta robotni yo'q qildi */
+  #team(T) { $('endL').hidden = !T; $('endL').classList.remove('sides'); if (!T) return; $('endL').setAttribute('aria-label', 'Kim nechta robotni yo\u2018q qildi'); $('endL').replaceChildren(...T.map((x) => { const li = el('li', '', x.name + (x.me ? ' (siz)' : '')); li.style.setProperty('--c', COLORS[x.slot]); li.append(el('span', '', x.kills + ' ta robot')); return li; })); }
+  /** Natijadan keyin taklif qilinadigan level: navbatdagisi, u hali yopiq bo'lsa birinchi o'tilmagani. Xonada buni faqat egasi tanlaydi */
+  #nextLv() { const g = this.g, p = g.prog, a = p.after(g.level), c = p.current; return g.net.room && !g.net.own ? null : a && p.open(a) ? a : p.done(c) ? null : c; }
+  /** Level natijasidagi tugmalar: avval kuchaytirish, keyin yangi level */
+  #after(u) {
+    const p = this.g.prog, nx = this.#nextLv(), b = $('next'); if (u) $('endS').textContent = `Olindi: ${u.name}. Endi u hamma levellarda sizda.`; b.hidden = !p.owed && !nx; b.textContent = p.owed ? 'Kuchaytirish tanlash' : nx ? `Keyingi level: ${nx.name}` : ''; this.#acts(!b.hidden, this.g.net.room ? 'Xonadan chiqish' : 'Levellar');
+  }
+  #acts(next, menu) { $('next').hidden = !next; $('again').classList.toggle('main', !next); next ? delete $('again').dataset.first : ($('again').dataset.first = ''); $('tomenu').textContent = menu; }
   end(win, s) {
-    const t = this.g.touch.on;
+    const t = this.g.touch.on; this.#acts(false, 'Bosh menyu');
     $('end').className = 'screen center ' + (win ? 'win' : 'lose'); $('endT').textContent = win ? 'G\u2018alaba!' : 'Mag\u2018lubiyat'; $('endS').textContent = win ? 'Zavod tozalandi, boss yo\u2018q qilindi.' : `${s.wave}-to\u2018lqinda to\u2018xtadingiz.`;
     $('endU').textContent = 'ochko'; $('pips').hidden = false; $('pips').style.setProperty('--n', 5); $('endN').textContent = num(s.score); $('endR').textContent = s.record ? (s.prev ? `Yangi rekord! Avvalgisidan ${num(s.score - s.prev)} ochko ko\u2018p` : 'Birinchi rekordingiz!') : !s.prev ? '' : `Rekordgacha ${num(s.prev - s.score)} ochko qoldi`; $('endR').classList.toggle('rec', s.record);
     $('pips').setAttribute('aria-label', `5 to\u2018lqindan ${win ? 5 : Math.max(0, s.wave - 1)} tasi tozalandi`); $('pips').replaceChildren(...[1, 2, 3, 4, 5].map((n) => el('i', win || n < s.wave ? 'ok' : n === s.wave ? 'stop' : '', n)));
-    this.#stats($('stats'), [['Yo\u2018q qilingan', s.kills], ['Aniqlik', s.acc + '%'], ['Vaqt', s.time]]); const T = s.team; $('endL').hidden = !T; $('endL').classList.remove('sides'); $('again').textContent = T ? 'Xonaga qaytish' : 'Yana o\u2018ynash'; if (T) $('endL').replaceChildren(...T.map((x) => { const li = el('li', '', x.name + (x.me ? ' (siz)' : '')); li.style.setProperty('--c', COLORS[x.slot]); li.append(el('span', '', x.kills + ' ta robot')); return li; }));
+    this.#stats($('stats'), [['Yo\u2018q qilingan', s.kills], ['Aniqlik', s.acc + '%'], ['Vaqt', s.time]]); this.#team(s.team); $('again').textContent = s.team ? 'Xonaga qaytish' : 'Yana o\u2018ynash';
     $('endTip').hidden = win; $('endTip').textContent = 'Maslahat: ' + (s.wave === 5 ? 'bossning ko\u2018k yadrosi va boshiga oting, qizil doiralardan chiqib keting.' : s.acc < 25 ? (t ? 'nishon tugmasini yoqib oting, shunda' : 'o\u2018ng tugmani bosib nishonga oling, shunda') + ' o\u2018qlar aniqroq tegadi.' : s.wave >= 3 ? `nayzani${t ? '' : ' (Q)'} to\u2018plangan robotlarga oting, qizil bochkalarni ham portlating.` : `zarbadan ${t ? 'dumalash tugmasi' : 'C'} bilan qoching, jon kamaysa xaritadagi yashil belgiga boring.`);
   }
 }

@@ -5,6 +5,9 @@ export const WEAPONS = [
   { id: 'sniper', name: 'Uzoq otar', info: 'uzoqdan, bir necha robotni teshib o\u2018tadi', dmg: 80, pellets: 1, rate: 0.9, mag: 5, reload: 1.9, cost: 7, hip: 0.028, ads: 0, pierce: 3, kick: 0.06, shake: 0.2, zoom: 27, near: 0.5, charge: 4, push: 5, icon: 'M1.5 15.5V12L6 10.5h16.5V12H13l-1 2.5H9.5L8.5 18H6l.8-3.5zM8 7h7M9.5 7v3.5M13.5 7v3.5' },
 ];
 
+/** O'yinchining kuchaytirishsiz ko'rsatkichlari */
+export const STATS = { maxHp: 100, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42 };
+
 /** Kuchaytirishlar: har to'lqindan keyin 3 tasi tasodifiy chiqadi. rows: [nomi, hozir, keyin] */
 const sec = (t) => t.toFixed(1).replace('.', ',') + ' s', times = (k) => '\u00d7' + String(+k.toFixed(1)).replace('.', ','), pct = (k) => Math.round(k * 100) + '%';
 export const UPGRADES = [
@@ -21,14 +24,15 @@ export const UPGRADES = [
 
 /**
  * Chiqqan uchta kuchaytirishdan o'yinchining hozirgi holatiga eng mosi. next - keyingi to'lqin raqami.
+ * lv - doimiy kuchaytirish uchun: { falls - oxirgi levelda necha marta yiqilgani, boss - keyingi levelda boss bormi }.
  * Har biriga foyda bahosi beriladi: jon kam bo'lsa zirh va jon qaytarish, olomonda chaqmoq va portlash, bossga qarshi zarar ko'tariladi.
  */
-export function advise(list, P, next) {
-  const lost = 1 - P.hp / P.maxHp, boss = next >= 5, head = P.shotsHit ? P.shotsCrit / P.shotsHit : 0;
+export function advise(list, P, next, lv) {
+  const lost = lv ? Math.min(1, lv.falls * 0.45) : 1 - P.hp / P.maxHp, boss = lv ? lv.boss : next >= 5, low = lost > 0.4, head = P.shotsHit ? P.shotsCrit / P.shotsHit : 0;
   const S = {
     dmg: [boss ? 1.9 : 1.5, boss ? 'Boss tezroq yiqiladi' : 'Robotlar tezroq yiqiladi'],
-    hp: [1.1 + lost * 1.8, lost > 0.4 ? 'Joningiz kam, to\u2018liq tiklaydi' : 'Keyingi to\u2018lqin og\u2018irroq'],
-    leech: [1.1 + lost * 0.9 + (boss ? -0.4 : 0.2), lost > 0.4 ? 'Joningiz kam, jangda tiklanadi' : 'Robotlar ko\u2018p, jon tez tiklanadi'],
+    hp: [1.1 + lost * 1.8, lv ? (low ? 'Yiqilgan edingiz, jon ko\u2018payadi' : 'Keyingi levellar og\u2018irroq') : low ? 'Joningiz kam, to\u2018liq tiklaydi' : 'Keyingi to\u2018lqin og\u2018irroq'],
+    leech: [1.1 + lost * 0.9 + (boss ? -0.4 : 0.2), low ? (lv ? 'Yiqilgan edingiz, jon jangda tiklanadi' : 'Joningiz kam, jangda tiklanadi') : 'Robotlar ko\u2018p, jon tez tiklanadi'],
     chain: [boss ? 1 : 1.5, 'Robotlar to\u2018da bo\u2018lib keladi'],
     boom: [boss ? 0.8 : 1.35, 'Robotlar to\u2018da bo\u2018lib keladi'],
     crit: [0.6 + head * 1.6, head > 0.3 ? 'Boshga ko\u2018p tekkizyapsiz' : 'Boshga otsangiz, foydasi katta'],

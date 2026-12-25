@@ -84,12 +84,12 @@ export const SLIDE = {
 const _o = V(), _n = V(), _e = V();
 /** Oldindagi past to'siqdan oshib o'tsa bo'ladimi? Yo'q bo'lsa null, bo'lsa sakrash yo'li */
 export function findVault(w, p, dir, reach, R, H) {
-  _o.set(p.x, p.y + 0.62, p.z); const h = w.raycast(_o, dir, reach); if (!h?.col || h.col.barrel || Math.abs(h.normal.y) > 0.5 || -h.normal.dot(dir) < 0.72) return null;
+  _o.set(p.x, p.y + 0.62, p.z); const h = w.raycast(_o, dir, reach); if (!h?.col || h.col.barrel || h.col.train || Math.abs(h.normal.y) > 0.5 || -h.normal.dot(dir) < 0.72) return null;
   const c = h.col, top = c.y1 - p.y; if (top < 0.62 || top > 1.5) return null;
   // To'siqning narigi cheti
   let t1 = 1e9; for (const [o, d, a, b] of [[p.x, dir.x, c.x0, c.x1], [p.z, dir.z, c.z0, c.z1]]) if (Math.abs(d) > 1e-6) t1 = Math.min(t1, Math.max((a - o) / d, (b - o) / d));
   if (t1 - h.t > 3) return null; const len = t1 + R + 0.3;
-  _e.copy(p).addScaledVector(dir, len); if (Math.abs(_e.x) > 29 || Math.abs(_e.z) > 29) return null;
+  _e.copy(p).addScaledVector(dir, len); if (!w.open(_e.x, _e.z, 1)) return null;
   _e.y = w.ground(_e.x, _e.z, R, p.y + 0.05); if (_e.y > p.y + 0.45) return null;
   const x = _e.x, z = _e.z; if (w.resolve(_e, R, H)) return null; if (Math.hypot(_e.x - x, _e.z - z) > 0.01) return null;
   // Tepasi va yon tomonlari ochiq bo'lsin
@@ -102,14 +102,14 @@ export function findVault(w, p, dir, reach, R, H) {
  * Qaytadi: from - boshlanish, wall - devor yonidagi nuqta, to - tepadagi joy, edge - qo'l qo'yiladigan chet
  */
 export function findClimb(w, p, dir, reach, R, H, air = false) {
-  _o.set(p.x, p.y + (air ? 0.45 : 1), p.z); const h = w.raycast(_o, dir, reach); if (!h?.col || h.col.barrel || Math.abs(h.normal.y) > 0.5 || -h.normal.dot(dir) < 0.72) return null;
+  _o.set(p.x, p.y + (air ? 0.45 : 1), p.z); const h = w.raycast(_o, dir, reach); if (!h?.col || h.col.barrel || h.col.train || Math.abs(h.normal.y) > 0.5 || -h.normal.dot(dir) < 0.72) return null;
   const c = h.col, n = h.normal, top = c.y1 - p.y; if (top > (air ? 2.4 : 3.15) || top < (air ? 0.55 : 1.3) || (air && c.y1 - w.ground(p.x, p.z, R, p.y) < 1.6)) return null;
   const ax = n.x ? 'z' : 'x', ox = n.x ? 'x' : 'z', sg = n[ox], face = (k) => (sg > 0 ? k[ox + '1'] : k[ox + '0']), plane = face(c); let lo = c[ax + '0'], hi = c[ax + '1'], up = c;
   for (const k of w.colliders) if (k !== c && Math.abs(k.y0 - c.y1) < 0.1 && Math.abs(face(k) - plane) < 0.05 && k.y1 - p.y < 6 && p[ax] > k[ax + '0'] - 0.3 && p[ax] < k[ax + '1'] + 0.3) { up = k; lo = Math.max(lo, k[ax + '0']); hi = Math.min(hi, k[ax + '1']); break; }
   if (hi - lo < 1) return null;
   const q = clamp(p[ax], lo + 0.4, hi - 0.4); if (Math.abs(q - p[ax]) > 0.7) return null;
   const at = (d, y) => { const v = V(0, y, 0); v[ax] = q; v[ox] = plane + sg * d; return v; }, clear = (v) => { _e.copy(v); w.resolve(_e, R, H); return Math.hypot(_e.x - v.x, _e.z - v.z) < 0.01; };
-  const Y = up.y1, to = at(-0.5, Y), wall = at(R + 0.03, p.y); if (Math.abs(to.x) > 29.5 || Math.abs(to.z) > 29.5 || Math.abs(w.ground(to.x, to.z, R, Y) - Y) > 0.05 || !clear(to)) return null;
+  const Y = up.y1, to = at(-0.5, Y), wall = at(R + 0.03, p.y); if (!w.open(to.x, to.z, 0.5) || Math.abs(w.ground(to.x, to.z, R, Y) - Y) > 0.05 || !clear(to)) return null;
   // Yo'l ustida osilib turgan narsa bo'lmasin
   for (const y of up === c ? [Y - 1, Y - 0.3] : [c.y1 - 1, c.y1 + 0.2, Y - 1, Y - 0.3]) if (y > p.y && !clear(at(R + 0.03, y))) return null;
   return { climb: true, kind: 3, from: p.clone(), dir: n.clone().negate(), wall, to, edge: at(-0.08, c.y1), top: c.y1, seam: up === c ? null : at(-0.08, Y) };

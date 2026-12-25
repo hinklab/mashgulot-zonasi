@@ -8,7 +8,7 @@ import { robotMat } from './shade.js';
 const PI = Math.PI, X = [PI / 2, 0, 0], RED = [3.6, 0.42, 0.12], BLUE = [0.16, 0.85, 2.9];
 
 /* ---------- Materiallar: har robotga o'z nusxasi (qizish va erish alohida boshqariladi) ---------- */
-const TINT = { runner: [0x6d5a60, 0xc8693a], shooter: [0x5a7190, 0xc08850], drone: [0x8591a5, 0xc87f45], boss: [0x4a5264, 0xc08a50] };
+const TINT = { runner: [0x6d5a60, 0xc8693a], shooter: [0x5a7190, 0xc08850], drone: [0x8591a5, 0xc87f45], boss: [0x4a5264, 0xc08a50], guard: [0x55624f, 0xc99a3c], bomber: [0x7a4a34, 0xd0a040] };
 /** Qattiq qismlar bitta materialda: [rang, g'adir-budurlik, metall, yeyilish] har nuqtada saqlanadi, shuning uchun har bo'lak bitta chizishda chiqadi */
 const solid = (type) => ({ HULL: [TINT[type][0], 0.42, 0.72, 1], TRIM: [TINT[type][1], 0.34, 0.88, 1], DARK: [0x272b35, 0.55, 0.55, 0.55], BLADE: [0xc3ccd8, 0.2, 0.96, 0.4], BONE: [0xd9d3c4, 0.46, 0.08, 0] });
 const stub = (name) => ({ name, color: new THREE.Color() });
@@ -18,7 +18,7 @@ const cache = new Map(), _c = new THREE.Color();
 /** key bo'yicha bir marta yig'iladigan qism (geometriyani shu turdagi hamma robot bo'lishadi) */
 function part(M, key, fn) {
   if (!cache.has(key)) {
-    const b = new Builder(), S = solid({ r: 'runner', s: 'shooter', d: 'drone', b: 'boss' }[key[0]]), out = []; fn(b); const armor = [];
+    const b = new Builder(), S = solid({ r: 'runner', s: 'shooter', d: 'drone', b: 'boss', g: 'guard', m: 'bomber' }[key[0]]), out = []; fn(b); const armor = [];
     for (const [mat, geos] of b.map) {
       if (!S[mat]) { out.push([mat, mergeGeometries(geos)]); continue; } const [hex, ...q] = S[mat]; _c.set(hex);
       for (const g of geos) { const n = g.attributes.position.count, col = new Float32Array(n * 3), mr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { _c.toArray(col, i * 3); mr.set(q, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('mr', new THREE.BufferAttribute(mr, 3)); armor.push(g); }
@@ -174,6 +174,46 @@ const MODELS = {
     });
     return m;
   },
+  /** Qalqonli: og'ir gavda, chap qo'lida bo'yidek zirh. m.shield alohida guruh: qo'l bilan birga siljiydi */
+  guard(M) {
+    const m = new Biped(M, 'g', 1.15, 0.76, 0.23, 1.2);
+    m.body.add(part(M, 'gb', (b) => {
+      b.add(DARK, cyl(0.19, 0.22, 0.2, 20), { p: [0, 0.04, 0] }); b.add(TRIM, torus(0.215, 0.03), { p: [0, 0.02, 0], r: X }); b.add(HULL, taper(rbox(0.24, 0.24, 0.08, 0.03), 1.3, 1), { p: [0, -0.07, 0.18], r: [-0.14, 0, 0] });
+      b.add(HULL, taper(rbox(0.52, 0.5, 0.42, 0.1), 1.42, 1.2), { p: [0, 0.42, 0] }); b.add(TRIM, plate([[-0.2, 0.12], [0.2, 0.12], [0.13, -0.14], [0, -0.2], [-0.13, -0.14]], 0.05), { p: [0, 0.46, 0.24], r: [-0.06, 0, 0] });
+      b.add(DARK, rbox(0.5, 0.42, 0.18, 0.05), { p: [0, 0.44, -0.28] }); for (const s of [-1, 1]) { b.add(TRIM, cyl(0.07, 0.07, 0.4, 14), { p: [s * 0.14, 0.46, -0.38] }); b.add(EYE, cyl(0.073, 0.073, 0.05, 14), { p: [s * 0.14, 0.56, -0.38] }); b.add(DARK, cyl(0.03, 0.04, 0.2, 10), { p: [s * 0.14, 0.74, -0.38] }); for (let i = 0; i < 3; i++) b.add(BLADE, rbox(0.02, 0.05, 0.24, 0.006), { p: [s * 0.335, 0.32 + i * 0.09, 0], r: [0, 0, -s * 0.2] }); }
+      b.add(DARK, cyl(0.1, 0.15, 0.14, 16), { p: [0, 0.71, 0.01] });
+    }));
+    m.head = new THREE.Group(); m.head.position.set(0, 0.76, 0.03); m.body.add(m.head);
+    m.head.add(part(M, 'gh', (b) => {
+      b.add(HULL, taper(rbox(0.34, 0.26, 0.34, 0.08), 0.8, 0.8), { p: [0, 0.13, 0] }); b.add(TRIM, taper(rbox(0.37, 0.09, 0.2, 0.025), 0.85, 0.6), { p: [0, 0.2, 0.1], r: [0.2, 0, 0] }); b.add(DARK, rbox(0.3, 0.08, 0.06, 0.02), { p: [0, 0.12, 0.155] }); b.add(EYE, rbox(0.24, 0.028, 0.03, 0.01), { p: [0, 0.12, 0.185] });
+      for (const s of [-1, 1]) b.add(BLADE, horn([[s * 0.15, 0.2, -0.02], [s * 0.25, 0.28, 0], [s * 0.29, 0.4, 0.04]], 0.045));
+    }));
+    m.arms = [-1, 1].map((s) => {
+      const g = part(M, 'ga' + s, (b) => {
+        b.add(DARK, sph(0.12, 16, 12)); b.add(HULL, taper(rbox(0.32, 0.22, 0.36, 0.07), 0.7, 0.74), { p: [s * 0.06, 0.09, 0], r: [0, 0, -s * 0.24] }); b.add(TRIM, rbox(0.33, 0.04, 0.37, 0.014), { p: [s * 0.08, 0, 0], r: [0, 0, -s * 0.24] });
+        b.add(DARK, cyl(0.06, 0.06, 0.26, 12), { p: [0, -0.1, 0.09], r: [-0.9, 0, 0] }); b.add(HULL, taper(rbox(0.19, 0.28, 0.2, 0.045), 0.85), { p: [0, -0.14, 0.26], r: X }); b.add(DARK, rbox(0.17, 0.17, 0.17, 0.04), { p: [0, -0.14, 0.44] }); if (s > 0) for (const x of [-0.05, 0.05]) b.add(BLADE, cyl(0, 0.03, 0.13, 8), { p: [x, -0.14, 0.58], r: X });
+      }); g.position.set(s * 0.46, 0.52, 0.02); m.body.add(g); return g;
+    });
+    m.shield = new THREE.Group(); m.shield.position.set(0, 0.99, 0.62); m.root.add(m.shield);
+    m.shield.add(part(M, 'gs', (b) => {
+      for (const s of [-1, 1]) { b.add(HULL, plate([[0, -0.8], [0.36, -0.72], [0.5, -0.45], [0.5, 0.6], [0.36, 0.9], [0, 0.94]].map(([x, y]) => [s * x, y]), 0.07), { p: [0, 0, 0], r: [0, s * 0.2, 0] }); b.add(TRIM, rbox(0.07, 1.1, 0.1, 0.02), { p: [s * 0.47, 0.07, -0.08], r: [0, s * 0.2, 0] }); b.add(DARK, rbox(0.26, 0.42, 0.05, 0.02), { p: [s * 0.26, -0.24, -0.005], r: [0, s * 0.2, 0] }); b.add(EYE, rbox(0.2, 0.035, 0.04, 0.01), { p: [s * 0.19, 0.66, 0.005], r: [0, s * 0.2, 0] }); for (const y of [-0.55, 0.45, 0.8]) b.add(BLADE, sph(0.03, 8, 6), { p: [s * 0.3, y, -0.01] }); }
+      b.add(TRIM, rbox(0.13, 1.72, 0.12, 0.03), { p: [0, 0.07, 0.01] }); b.add(TRIM, torus(0.17, 0.035, PI * 2, 24), { p: [0, 0.22, 0.07] }); b.add(DARK, cyl(0.16, 0.16, 0.05, 20), { p: [0, 0.22, 0.06], r: X }); b.add(BLADE, cyl(0, 0.09, 0.16, 12), { p: [0, 0.22, 0.14], r: X });
+    }));
+    return m;
+  },
+  /** Portlovchi: orqasida katta zaryad ko'targan pakana robot; zaryadi tobora tez miltillaydi */
+  bomber(M) {
+    const m = new Biped(M, 'm', 0.72, 0.44, 0.15, 1.15);
+    m.body.add(part(M, 'mb', (b) => {
+      b.add(DARK, cyl(0.12, 0.14, 0.12, 16), { p: [0, 0, 0] }); b.add(HULL, taper(rbox(0.34, 0.2, 0.3, 0.06), 1.15, 1.1), { p: [0, 0.13, 0.03] });
+      b.add(DARK, sph(0.29, 24, 16), { p: [0, 0.47, -0.08] }); b.add(EYE, cyl(0.293, 0.293, 0.075, 28), { p: [0, 0.47, -0.08] }); for (const y of [0.3, 0.64]) b.add(TRIM, torus(y > 0.4 ? 0.235 : 0.25, 0.035, PI * 2, 24), { p: [0, y, -0.08], r: X });
+      for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => k * PI / 2)) b.add(TRIM, curve([[0.24, 0.3, 0], [0.325, 0.47, 0], [0.235, 0.64, 0]].map(([r, y]) => [Math.cos(a) * r, y, Math.sin(a) * r - 0.08]), 0.026, 10, 6)); b.add(DARK, cyl(0.07, 0.1, 0.1, 14), { p: [0, 0.78, -0.08] }); b.add(BLADE, cyl(0.012, 0.012, 0.22, 6), { p: [0, 0.92, -0.08] }); b.add(EYE, sph(0.038, 10, 8), { p: [0, 1.04, -0.08] });
+    }));
+    m.head = new THREE.Group(); m.head.position.set(0, 0.26, 0.24); m.body.add(m.head);
+    m.head.add(part(M, 'mh', (b) => { b.add(HULL, taper(rbox(0.26, 0.2, 0.2, 0.055), 0.8, 0.8), { p: [0, 0.03, 0.05] }); b.add(DARK, cyl(0.07, 0.08, 0.06, 18), { p: [0, 0.03, 0.15], r: X }); b.add(EYE, sph(0.055, 14, 10), { p: [0, 0.03, 0.17], s: [1, 1, 0.6] }); b.add(TRIM, torus(0.075, 0.014, PI * 2, 18), { p: [0, 0.03, 0.175] }); }));
+    m.arms = [-1, 1].map((s) => { const g = part(M, 'ma' + s, (b) => { b.add(DARK, sph(0.06, 12, 10)); b.add(DARK, cyl(0.03, 0.03, 0.2, 10), { p: [0, -0.07, 0.07], r: [-0.8, 0, 0] }); b.add(HULL, taper(rbox(0.09, 0.2, 0.1, 0.025), 0.75), { p: [0, -0.13, 0.22], r: X }); for (const x of [-0.03, 0.03]) b.add(BLADE, cyl(0, 0.018, 0.1, 6), { p: [x, -0.13, 0.36], r: X }); }); g.position.set(s * 0.25, 0.2, 0.08); m.body.add(g); return g; });
+    return m;
+  },
   /** Dron: katta linzali ko'z, to'rtta himoyalangan parrak */
   drone(M) {
     const root = new THREE.Group(), body = new THREE.Group(), rot = []; root.add(body);
@@ -238,7 +278,7 @@ export function buildVisual(type, low) {
   }
   m.eye = M.EYE.color.clone(); m.core = M.CORE.color.clone();
   // Har qismning boshlang'ich holati: parchalangandan keyin qayta yig'ish uchun
-  m.parts = [m.body, m.head, m.gat, ...m.arms, ...(m.rot || []), ...(m.legs || []).flatMap((l) => [l.upper, l.lower, l.end])].filter(Boolean); m.base = m.parts.map((o) => [o, o.parent, o.position.clone(), o.quaternion.clone()]); return m;
+  m.parts = [m.body, m.head, m.gat, m.shield, ...m.arms, ...(m.rot || []), ...(m.legs || []).flatMap((l) => [l.upper, l.lower, l.end])].filter(Boolean); m.base = m.parts.map((o) => [o, o.parent, o.position.clone(), o.quaternion.clone()]); return m;
 }
 export function restore(m) { if (m.outline) m.outline.visible = true; for (const [o, p, pos, q] of m.base) { p.add(o); o.position.copy(pos); o.quaternion.copy(q); o.visible = true; } m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0); setLook(m, 0, 0, 1); }
 /** dis - erish (1 = ko'rinmaydi), heat - qizish, glow - ko'z yorqinligi */

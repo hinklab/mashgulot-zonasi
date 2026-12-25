@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOON } from './sky.js';
+import { MAP as U, LAMP, DARK } from './shade.js';
 import { clamp } from './util.js';
 
 /**
@@ -9,21 +10,20 @@ import { clamp } from './util.js';
  * - har personaj va robot bitta chizish buyrug'i bilan chiqadi (qismlar holati matritsalar ro'yxatida);
  * - soya xaritasi faqat qimirlamaydigan narsalar uchun, bir marta chiziladi; qahramonlar tagida yumshoq dog'.
  */
-const U = { uLamp: { value: null }, uFloorLamp: { value: null }, uNoise: { value: null } }, K = 8;
-const LAMP = `vec3 lampAt(vec2 p){vec3 e=texture2D(uLamp,p/64.+.5).rgb;return e*e*${K}.;}`;
+const K = 8;
 
-/** lights: [{ x, y, z, c: Color, i, cut, decay }] */
-export function bakeLamps(lights) {
-  const bake = (S, h, floor) => {
-    const d = new Uint8Array(S * S * 4);
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-      const X = ((i + 0.5) / S) * 64 - 32, Z = ((j + 0.5) / S) * 64 - 32, e = [0, 0, 0];
-      for (const l of lights) { const dy = l.y - h, r = Math.hypot(X - l.x, dy, Z - l.z), w = clamp(1 - (r / l.cut) ** 4, 0, 1), k = l.i * Math.pow(Math.max(r, 1), -l.decay) * w * w * (floor ? dy / r : 0.85); e[0] += l.c.r * k; e[1] += l.c.g * k; e[2] += l.c.b * k; }
+/** lights: [{ x, y, z, c: Color, i, cut, decay }], area - rasm qoplaydigan joy. Qaytadi: lamp - devor va qahramonlar uchun, floor - yer uchun */
+export function bakeLamps(lights, area) {
+  const bake = (n, h, floor) => {
+    const S = Math.round(area.w * n), D = Math.round(area.h * n), d = new Uint8Array(S * D * 4);
+    for (let j = 0; j < D; j++) for (let i = 0; i < S; i++) {
+      const X = (i + 0.5) / n + area.x0, Z = (j + 0.5) / n + area.z0, e = [0, 0, 0];
+      for (const l of lights) { if (Math.abs(Z - l.z) > l.cut) continue; const dy = l.y - h, r = Math.hypot(X - l.x, dy, Z - l.z), w = clamp(1 - (r / l.cut) ** 4, 0, 1), k = l.i * Math.pow(Math.max(r, 1), -l.decay) * w * w * (floor ? dy / r : 0.85); e[0] += l.c.r * k; e[1] += l.c.g * k; e[2] += l.c.b * k; }
       for (let q = 0; q < 3; q++) d[(j * S + i) * 4 + q] = Math.sqrt(clamp(e[q] / K, 0, 1)) * 255; d[(j * S + i) * 4 + 3] = 255;
     }
-    const t = new THREE.DataTexture(d, S, S); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+    const t = new THREE.DataTexture(d, S, D); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   };
-  U.uLamp.value = bake(64, 1.3, false); U.uFloorLamp.value = bake(128, 0, true);
+  return { lamp: bake(1, 1.3, false), floor: bake(2, 0, true) };
 }
 
 /** Bitta apparat namunasi yetarli: chetlari baribir yumshoq */
@@ -38,10 +38,10 @@ export function liteWorld(o) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = W_IN + s.vertexShader.replace('#include <begin_vertex>', W_SET);
-    s.fragmentShader = W_IN + 'uniform sampler2D uLamp;' + LAMP + '\n' + s.fragmentShader
+    s.fragmentShader = W_IN + LAMP + s.fragmentShader
       .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nvec3 wn=normalize(vWN);float up=smoothstep(.5,.8,wn.y);diffuseColor.rgb*=mix(mix(.5,1.,smoothstep(-.1,1.1,vWP.y)),1.,up);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        {vec3 a=lampAt(vWP.xz+wn.xz*1.4),b=lampAt(vWP.xz-wn.xz*1.4);float la=a.r+a.b,lb=b.r+b.b;float f=mix(clamp(.42+2.4*(la-lb)/(la+lb+.02),.05,1.),.8,up);reflectedLight.directDiffuse+=BRDF_Lambert(diffuseColor.rgb)*a*f;}`);
+        {vec3 a=lampAt(vWP.xz+wn.xz*1.4),b=lampAt(vWP.xz-wn.xz*1.4);float la=a.r+a.b,lb=b.r+b.b;float f=mix(clamp(.42+2.4*(la-lb)/(la+lb+.02),.05,1.),.8,up);reflectedLight.directDiffuse+=BRDF_Lambert(diffuseColor.rgb)*a*f;}`).replace('#include <opaque_fragment>', DARK);
   };
   m.customProgramCacheKey = () => 'liteW'; return m;
 }
@@ -49,12 +49,12 @@ export function liteGround(map, ground) {
   const m = new THREE.MeshLambertMaterial({ map });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uGround: { value: ground } }); s.vertexShader = W_IN + s.vertexShader.replace('#include <begin_vertex>', W_SET);
-    s.fragmentShader = W_IN + 'uniform sampler2D uFloorLamp,uGround;\n' + s.fragmentShader
-      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nvec2 gu=vWP.xz/64.+.5;vec4 gr=texture2D(uGround,gu);float wet=smoothstep(.635,.69,gr.g);diffuseColor.rgb*=gr.r*mix(1.,.5,wet);vec3 le=texture2D(uFloorLamp,gu).rgb;le*=le*8.;')
+    s.fragmentShader = W_IN + LAMP + 'uniform sampler2D uGround;\n' + s.fragmentShader
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nvec2 gu=(vWP.xz-uMap.xy)*uMap.zw;vec4 gr=texture2D(uGround,gu);float wet=smoothstep(.635,.69,gr.g);diffuseColor.rgb*=gr.r*mix(1.,.5,wet);vec3 le=texture2D(uFloorLamp,gu).rgb;le*=le*8.*litAt(vWP.z);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse+=BRDF_Lambert(diffuseColor.rgb)*le;
         {vec3 v=normalize(vViewPosition);float fr=pow(1.-clamp(dot(normal,v),0.,1.),4.);float g=pow(max(dot(normal,normalize(v+directionalLights[0].direction)),0.),70.);
-        totalEmissiveRadiance+=vec3(.3,.026,.012)*gr.b*gr.b*(.4+.6*wet)+wet*(vec3(.05,.085,.17)*(.12+fr)+le*(.012+.1*fr)+vec3(.5,.6,.8)*g);}`);
+        totalEmissiveRadiance+=vec3(.3,.026,.012)*gr.b*gr.b*(.4+.6*wet)+wet*(vec3(.05,.085,.17)*(.12+fr)+le*(.012+.1*fr)+vec3(.5,.6,.8)*g);}`).replace('#include <opaque_fragment>', DARK);
   };
   m.customProgramCacheKey = () => 'liteG'; return m;
 }
@@ -66,13 +66,13 @@ export function actorMat({ bones = 0, rim = 0x35589c, power = 0.4, robot = false
   if (bones) u.uB = { value: new Float32Array(bones * 16) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, u);
-    let v = 'attribute vec2 sp;varying vec4 vEm;varying vec3 vLamp;varying vec2 vSp;varying float vAl;uniform sampler2D uLamp;uniform vec3 uEye,uCore;' + (robot ? 'uniform float uDis;uniform vec2 uCut;' : '') + (bones ? `attribute float bi;uniform mat4 uB[${bones}];` : '') + LAMP + '\n' + s.vertexShader;
+    let v = 'attribute vec2 sp;varying vec4 vEm;varying vec3 vLamp;varying vec2 vSp;varying float vAl;uniform vec3 uEye,uCore;' + (robot ? 'uniform float uDis;uniform vec2 uCut;' : '') + (bones ? `attribute float bi;uniform mat4 uB[${bones}];` : '') + LAMP + s.vertexShader;
     if (bones) v = v.replace('#include <beginnormal_vertex>', 'mat4 B=uB[int(bi+.5)];vec3 objectNormal=mat3(B)*normal;').replace('#include <begin_vertex>', 'vec3 transformed=(B*vec4(position,1.)).xyz;');
     s.vertexShader = v.replace('#include <project_vertex>', `
       vSp=vec2(sp.x,0.);vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz,wn=normalize(mat3(modelMatrix)*objectNormal);
       ${robot ? 'if(uDis>.001){float top=uCut.x+uCut.y*(1.-uDis);vSp.y=smoothstep(.4,0.,top-wp.y);transformed.y+=min(0.,top-wp.y);}' : ''}
       vAl=1.-.5*min(sp.x,1.);vEm=sp.y<.5?vec4(0.):vec4(sp.y<1.5?uEye:sp.y<2.5?uCore:color,1.);
-      vLamp=lampAt(wp.xz+wn.xz*1.2)*(.5+.35*wn.y);
+      vLamp=lampAt(wp.xz+wn.xz*1.2)*(.5+.35*wn.y)+torchAt(wp,wn)*2.2;
       #include <project_vertex>`);
     s.fragmentShader = 'varying float vAl;varying vec4 vEm;varying vec3 vLamp;varying vec2 vSp;uniform vec3 uRim;uniform float uHeat;\n' + s.fragmentShader
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -158,12 +158,12 @@ export function write(bones, root, B) {
 export function mergeStatic(group) {
   const sets = new Map(), out = new THREE.Group();
   for (const o of group.children) {
-    const m = o.material, k = [m.map?.uuid, m.isMeshBasicMaterial, m.transparent, m.fog].join(); if (!sets.has(k)) sets.set(k, { m, g: [], cast: o.castShadow });
+    if (o.material.userData.keep) { o.geometry = weld(o.geometry); out.add(o.clone()); continue; } const m = o.material, k = [m.map?.uuid, m.isMeshBasicMaterial, m.transparent, m.fog].join(); if (!sets.has(k)) sets.set(k, { m, g: [], cast: o.castShadow });
     const g = o.geometry.clone(), n = g.attributes.position.count; g.setAttribute('color', fill(n, m.color.toArray())); if (!m.map) g.deleteAttribute('uv'); sets.get(k).g.push(g);
   }
   for (const { m, g, cast } of sets.values()) {
     const o = { map: m.map, transparent: m.transparent, depthWrite: m.depthWrite, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits };
-    const q = new THREE.Mesh(weld(mergeGeometries(g)), m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial({ ...o, vertexColors: true, fog: m.fog }) : liteWorld(o)); q.castShadow = cast; q.receiveShadow = true; q.matrixAutoUpdate = false; out.add(q);
+    const q = new THREE.Mesh(weld(mergeGeometries(g)), m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial({ ...o, vertexColors: true, fog: m.fog }) : liteWorld(o)); q.castShadow = cast; q.receiveShadow = true; q.matrixAutoUpdate = false; q.material.userData.own = []; out.add(q);
   }
   return out;
 }
@@ -172,8 +172,8 @@ export function mergeStatic(group) {
 export function buildHalos(scene, list) {
   const g = new THREE.BufferGeometry(), f = (i, n) => new THREE.BufferAttribute(Float32Array.from(list.flatMap((q) => q.slice(i, i + n))), n); g.setAttribute('position', f(0, 3)); g.setAttribute('size', f(3, 1)); g.setAttribute('tint', f(4, 3));
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: { value: 700 } },
-    vertexShader: 'attribute float size;attribute vec3 tint;uniform float h;varying vec3 c;void main(){vec4 m=modelViewMatrix*vec4(position,1.);float d=length(m.xyz);c=tint*smoothstep(60.,20.,d);m.xyz*=1.-min(.5,size*.3/d);gl_Position=projectionMatrix*m;gl_PointSize=min(size*h/d,240.);}',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: { value: 700 }, uLit: U.uLit },
+    vertexShader: 'attribute float size;attribute vec3 tint;uniform float h,uLit;varying vec3 c;void main(){vec4 m=modelViewMatrix*vec4(position,1.);float d=length(m.xyz);c=tint*smoothstep(60.,20.,d)*step(uLit,position.z);m.xyz*=1.-min(.5,size*.3/d);gl_Position=projectionMatrix*m;gl_PointSize=min(size*h/d,240.);}',
     fragmentShader: 'varying vec3 c;void main(){float r=max(0.,1.-2.*length(gl_PointCoord-.5));gl_FragColor=vec4(c*r*r*r,1.);}',
   });
   const p = new THREE.Points(g, m); p.frustumCulled = false; scene.add(p); return m;
@@ -185,8 +185,10 @@ export class Blobs {
   constructor(scene, n = 32) {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,6,.62)'); r.addColorStop(0.45, 'rgba(0,0,6,.4)'); r.addColorStop(1, 'rgba(0,0,6,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
     const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); this.m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), n * 2); this.m.frustumCulled = false; this.m.count = 0; this.m.renderOrder = -1; scene.add(this.m);
-    const l = Math.hypot(MOON.x, MOON.z); this.dx = -MOON.x / l; this.dz = -MOON.z / l; this.cot = l / MOON.y; this.n = n; this.q = new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(this.dx, this.dz)); this.i = 0;
+    this.n = n; this.i = 0; this.q = new THREE.Quaternion(); this.aim(MOON);
   }
+  /** Yorug'lik qaysi tomondan tushayotgani: soya izi shunga qarab cho'ziladi */
+  aim(s) { const l = Math.hypot(s.x, s.z); this.dx = -s.x / l; this.dz = -s.z / l; this.cot = l / s.y; this.q.setFromAxisAngle(Y, Math.atan2(this.dx, this.dz)); }
   begin() { this.i = 0; }
   /** y - zamin balandligi, up - zamindan ko'tarilgani, r - eni, h - bo'yi */
   add(x, y, z, up, r, h) {

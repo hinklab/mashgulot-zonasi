@@ -4,7 +4,7 @@ const _p = V(), _o = V(), _f = V();
 const STAND = 0.03, OUT = 0.42, IN = 0.3;        // devordan masofa; burchakdan qancha chiqish va qancha ichkarida turish
 
 /** Shu joyda devor yonida turish mumkinmi (boshqa to'siq xalaqit bermaydi, zamin tekis) */
-function free(w, x, z, y, R, H) { _p.set(x, y, z); w.resolve(_p, R, H); return Math.hypot(_p.x - x, _p.z - z) < 0.02 && Math.abs(w.ground(x, z, R, y) - y) < 0.3 && Math.abs(x) < 29.6 && Math.abs(z) < 29.6; }
+function free(w, x, z, y, R, H) { _p.set(x, y, z); w.resolve(_p, R, H); return Math.hypot(_p.x - x, _p.z - z) < 0.02 && Math.abs(w.ground(x, z, R, y) - y) < 0.3 && w.open(x, z, 0.4); }
 
 /**
  * Yaqindagi pana: konteyner, quti yoki beton to'siqning o'yinchiga qaragan tomoni.
@@ -13,7 +13,7 @@ function free(w, x, z, y, R, H) { _p.set(x, y, z); w.resolve(_p, R, H); return M
 export function findCover(w, p, R, H, hx, hz, reach = 0.8) {
   let best = null, bs = 1e9;
   for (const c of w.colliders) {
-    const top = c.y1 - p.y; if (c.barrel || top < 0.95 || top > 9 || c.y0 > p.y + 0.5) continue;
+    const top = c.y1 - p.y; if (c.barrel || c.train || top < 0.95 || top > 9 || c.y0 > p.y + 0.5) continue;
     for (let i = 0; i < 4; i++) {
       const s = i & 1 ? 1 : -1, nx = i < 2 ? s : 0, nz = i < 2 ? 0 : s, plane = nx ? (s > 0 ? c.x1 : -c.x0) : (s > 0 ? c.z1 : -c.z0), dist = p.x * nx + p.z * nz - plane; if (dist < -0.05 || dist > R + reach) continue;
       // t - devorga qaragan odamning o'ng tomoni

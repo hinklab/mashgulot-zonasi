@@ -40,7 +40,7 @@ export class Duel {
   /** O'yinchini raund boshiga qo'yadi. Jamoa a'zolari yonma-yon, ochiq joylarga turadi */
   place(P) {
     const N = this.g.net, w = this.g.world, i = Math.max(0, N.all.filter((x) => x.t === this.side).map((x) => x.s).sort().indexOf(N.slot)), [x, z] = SPAWN[(Math.max(1, this.round) - 1) % SPAWN.length], k = this.side ? -1 : 1, d = Math.hypot(x, z), p = V(); let at = [x * k, z * k], n = 0;
-    for (const o of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) { const a = (x - (z / d) * o * GAP) * k, b = (z + (x / d) * o * GAP) * k; if (o) { if (Math.abs(a) > 28 || Math.abs(b) > 28 || w.ground(a, b, 0.6, 3) > 0.1) continue; p.set(a, 0.1, b); w.resolve(p, 0.6, 1.8); if (Math.hypot(p.x - a, p.z - b) > 0.05) continue; } at = [a, b]; if (n++ === i) break; }
+    for (const o of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) { const a = (x - (z / d) * o * GAP) * k, b = (z + (x / d) * o * GAP) * k; if (o) { if (!w.inside(a, b, 2) || w.ground(a, b, 0.6, 3) > 0.1) continue; p.set(a, 0.1, b); w.resolve(p, 0.6, 1.8); if (Math.hypot(p.x - a, p.z - b) > 0.05) continue; } at = [a, b]; if (n++ === i) break; }
     P.pos.set(at[0], 0, at[1]); P.yaw = P.facing = Math.atan2(-P.pos.x, -P.pos.z); P.lvx = P.lvz = 0; P.hp = P.maxHp = HP; P.owned = WEAPONS.length; P.critK = 1.5; P.shieldMax = 4; P.reserve = 270;
   }
   #enter(phase) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Character } from './character.js';
 import { Ghosts } from './ghosts.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, STATS } from './weapons.js';
 import { findVault, findClimb, kh } from './moves.js';
 import { Cover, findCover } from './cover.js';
 import { Bubble } from './shield.js';
@@ -22,8 +22,8 @@ export class Player {
   reset() {
     this.pos.set(this.g.net.on ? [0, 1.6, -1.6, 3.2][this.g.net.slot] : 0, 0, 13); this.vel.set(0, 0, 0); this.dk = 0;
     Object.assign(this, {
-      yaw: Math.PI, pitch: -0.05, facing: Math.PI, hp: 100, maxHp: 100, dead: false, grounded: true, visY: 0,
-      wi: 0, owned: 1, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, charge: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42,
+      yaw: Math.PI, pitch: -0.05, facing: Math.PI, ...STATS, hp: STATS.maxHp, dead: false, grounded: true, visY: 0,
+      wi: 0, owned: 1, charge: 0,
       reserve: 150, fireT: 0, combatT: 0, reloadT: -1, bloom: 0, recoilP: 0,
       rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, up: false, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, shotsCrit: 0, camDist: 4.3,
     });
@@ -56,6 +56,7 @@ export class Player {
   hurt(dmg, from) {
     if (this.dead || this.invuln > 0 || (this.g.duel && this.g.duel.phase !== 'fight')) return false;
     if (this.shieldT > 0) { this.bubble.hit(from, this.center(_c)); this.g.audio.shield(from); this.g.fx.addShake(0.05); return false; }
+    if (this.g.camp?.ease < 1) dmg = Math.max(1, Math.round(dmg * this.g.camp.ease));
     this.hp -= dmg; this.hurtT = 1; this.char.hurt = 1; this.g.audio.hurt(from && _b.set(from.x - this.pos.x, 0, from.z - this.pos.z).normalize().multiplyScalar(1.5).add(this.pos).clone()); this.g.fx.addShake(0.12 + dmg * 0.012); this.g.ui.damage(from ? this.dirAngle(from) : null, dmg);
     if (this.hp <= 0) this.#die(from);
     return true;
@@ -69,6 +70,14 @@ export class Player {
     const c = Math.cos(this.facing), s = Math.sin(this.facing); const dx = d.x * c - d.z * s, dz = d.x * s + d.z * c; this.char.die(dx, dz); this.vel.addScaledVector(d, 2.2); this.g.onPlayerDead(dx, dz);
   }
   /** Sheriklar rejimi: yiqilgan o'yinchi k ulush jon bilan qayta turadi */
+  /** Level bo'limi boshidan davom etish: jon, o'q va nayza to'la, kuchaytirishlar qoladi */
+  respawn(x, z, yaw) {
+    const o = this.shotsFired, h = this.shotsHit; this.dead = false; this.pos.set(x, this.g.world.ground(x, z, R, 1), z); this.visY = this.pos.y; this.vel.set(0, 0, 0); this.vault = this.cover = null; this.char.revive(); this.char.setGun(this.wi);
+    Object.assign(this, { yaw, facing: yaw, pitch: -0.05, hp: this.maxHp, invuln: 1.5, grounded: true, crouch: false, duck: 0, dk: 0, deadT: 0, rollT: -1, slideT: -1, flipT: -1, skidT: 0, flow: 0, rush: 0, reloadT: -1, shieldT: 0, spears: this.spearMax, spearCd: 0, combatT: 0, hurtT: 0, reserve: Math.max(this.reserve, 150), camDist: 4.3, shotsFired: o, shotsHit: h });
+    this.mags = WEAPONS.map((w) => Math.round(w.mag * this.magK));
+  }
+  /** Boshqa joyga o'tkazish: jon va o'q o'zgarmaydi */
+  warp(x, z) { this.vault = this.cover = null; this.rollT = this.slideT = this.flipT = -1; this.crouch = false; this.pos.set(x, this.g.world.ground(x, z, R, 1), z); this.visY = this.pos.y; this.vel.set(0, 0, 0); this.grounded = true; this.invuln = Math.max(this.invuln, 1); }
   revive(k) {
     if (!this.dead) return; this.dead = false; this.hp = Math.round(this.maxHp * k); this.invuln = 2; this.combatT = this.deadT = 0; this.mag = Math.max(this.mag, Math.min(this.magSize, this.W.cost > 1 ? 2 : 10)); this.char.revive(); this.char.setGun(this.wi); this.char.duck = 0.9; this.char.squash(2.4);
     this.g.audio.shieldOn(); this.g.ui.healed(Math.round(this.hp)); this.g.fx.burst(this.center(V()), 16, 3, 'green', { life: 0.5, size: 0.12, grav: -2 });
@@ -137,7 +146,7 @@ export class Player {
     if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead && !this.act) { v.y = JUMP; this.crouch = false; this.grounded = false; this.coyote = this.jumpBuf = 0; g.audio.jump(); this.char.squash(4.2); g.fx.burst(p, 10, 2.8, 'dust', { jit: 0.16, life: 0.5, size: 0.45, grav: -0.2 }); if (sprint) this.#leap(hv); }
     const px = p.x, pz = p.z;
     if (this.vault?.climb) this.#climbStep(dt, moving); else if (this.vault) this.#vaultStep(dt); else {
-    v.y -= (this.flipT < 0 ? GRAV : Math.abs(v.y) < 2.2 ? 16.5 : v.y > 0 ? 23 : 26) * dt; p.x += v.x * dt; p.z += v.z * dt; w.resolve(p, R, H);
+    v.y -= (this.flipT < 0 ? GRAV : Math.abs(v.y) < 2.2 ? 16.5 : v.y > 0 ? 23 : 26) * dt; p.x += v.x * dt; p.z += v.z * dt; w.resolve(p, R, H); const hd = w.hold; if (hd && p.z < hd[0]) { p.z = hd[0]; v.z = Math.max(0, v.z); } else if (hd && p.z > hd[1]) { p.z = hd[1]; v.z = Math.min(0, v.z); }
     const oldY = p.y; p.y += v.y * dt; if (v.y > 0) { const c = w.ceil(p.x, p.z, R, oldY + H); if (p.y + H > c) { p.y = c - H; v.y = 0; } }
     const gy = w.ground(p.x, p.z, R, Math.max(oldY, p.y));
     if (p.y <= gy + (this.grounded && v.y <= 0 ? 0.42 : 0) && v.y <= 0) {
@@ -304,7 +313,7 @@ export class Player {
       const dir = this.#aimRay(spr).clone().sub(origin).normalize(), seen = []; let end, hit;
       // Uzoq otar bir necha robotni teshib o'tadi
       do {
-        hit = g.trace(origin, dir, 95, seen); end = origin.clone().addScaledVector(dir, hit ? hit.t : 90); if (!hit?.enemy) break;
+        hit = g.trace(origin, dir, 95, seen); end = origin.clone().addScaledVector(dir, hit ? hit.t : 90); if (!hit?.enemy) break; if (hit.block) { if (!i || !one) g.fx.burst(end, one ? 8 : 3, 6, 'spark', { life: 0.3, size: 0.08, dir: dir.clone().negate(), spread: 0.9 }); hit.enemy.clang(); if (!i) { g.audio.clang(end); g.blocked(hit.enemy); } break; }
         const fall = W.fall ? lerp(1, 0.3, clamp((hit.t - W.fall[0]) / (W.fall[1] - W.fall[0]), 0, 1)) : 1, h = hurt.get(hit.enemy) || { dmg: 0, crit: false, dir };
         h.dmg += W.dmg * this.dmgK * fall * (hit.crit ? this.critK : 1); h.crit ||= hit.crit; hurt.set(hit.enemy, h); seen.push(hit.enemy);
         g.fx.burst(end, one ? 7 : 3, 6, hit.crit ? 'red' : 'spark', { life: 0.25, size: 0.09, dir: dir.clone().negate(), spread: 0.8 });

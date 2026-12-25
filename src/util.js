@@ -32,7 +32,7 @@ export class Builder {
   add(mat, geo, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], q = null } = {}) {
     const quat = q || new THREE.Quaternion().setFromEuler(new THREE.Euler(...r));
     const sc = typeof s === 'number' ? [s, s, s] : s;
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    const g = geo.index ? geo.toNonIndexed() : new THREE.BufferGeometry().copy(geo);        // clone() har safar o'sha shaklni boshidan yasab yuborardi
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     g.clearGroups();
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), quat, new THREE.Vector3(...sc)));

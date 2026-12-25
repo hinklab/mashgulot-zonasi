@@ -1,7 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 
 /** TEAM - jangda bir jamoaga sig'adigan odam, MUTE - o'yin paytida shuncha jim turgan soket uzilgan hisoblanadi */
-const TEAM = 4, KEEP = 10 * 60e3, BIG = 8192, RATE = 60, MUTE = 10e3, VER = '3';
+const TEAM = 4, KEEP = 10 * 60e3, BIG = 8192, RATE = 60, MUTE = 10e3, LV = /^[a-z0-9-]{1,16}$/;
+/** Shu turdagi xonaga kira oladigan eng eski sayt versiyasi. Sayt yangilangandan keyin ham ochiq turgan eski sahifalar zavod va janglarda ishlayveradi */
+const NEED = { coop: 0, duel: 3, level: 4 };
 const clean = (s) => [...String(s || '').replace(/[\p{C}<>]/gu, '').trim()].slice(0, 14).join('') || 'O\u2018yinchi';
 const size = (x) => (/^[1-4]$/.test(x) ? +x : 1);
 
@@ -26,7 +28,7 @@ export class Queue extends DurableObject {
   async fetch(req) {
     const q = new URL(req.url).searchParams, n = size(q.get('n')), pid = String(q.get('pid') || '').slice(0, 40), now = Date.now(), { 0: client, 1: ws } = new WebSocketPair(); this.ctx.acceptWebSocket(ws);
     const code = 'm' + n + crypto.randomUUID().replace(/-/g, '').slice(0, 19), res = new Response(null, { status: 101, webSocket: client }); if (!pid) { ws.close(4000, 'bad'); return res; }
-    if (q.get('v') !== VER) { ws.send(JSON.stringify({ c: 'match', code })); ws.close(1000, 'match'); return res; }        // eski sahifa: xona unga "sahifani yangilang" deb javob beradi
+    if (!(+q.get('v') >= NEED.duel)) { ws.send(JSON.stringify({ c: 'match', code })); ws.close(1000, 'match'); return res; }        // eski sahifa: xona unga "sahifani yangilang" deb javob beradi
     for (const [w, a] of this.list()) if (a.pid === pid || now - Math.max(a.at, +(this.ctx.getWebSocketAutoResponseTimestamp(w) || 0)) > 15e3) { w.serializeAttachment(null); w.send('{"c":"dup"}'); w.close(4001, 'eski'); }
     ws.serializeAttachment({ pid, at: now, of: n * 2 }); const L = this.list(); if (L.length >= n * 2) for (const [w] of L.splice(0, n * 2)) { w.serializeAttachment(null); w.send(JSON.stringify({ c: 'match', code })); w.close(1000, 'match'); }
     this.tell(L); return res;
@@ -42,7 +44,7 @@ export class Queue extends DurableObject {
 /**
  * Bitta xona. Boshqaruv xabarlari JSON obyekt ({c: ...}), o'yin xabarlari esa massiv: ular ochib o'qilmaydi, faqat yuboruvchi raqami qo'shib uzatiladi.
  * Xona egasi (owner) - uni ochgan odam; host - robotlarni hisoblayotgan qurilma. O'yin paytida host uzilsa yoki oynasini yopsa, boshqasiga o'tadi.
- * Turi (mode): coop - 4 kishigacha, ega boshlaydi; duel - ikki jamoa, har birida 1 dan 4 kishigacha, hamma tayyor bo'lsa server boshlaydi.
+ * Turi (mode): coop - zavod, 4 kishigacha, ega boshlaydi; level - xuddi shunday, lekin tunel leveli (lv - uning nomi, ma'nosini server bilmaydi); duel - ikki jamoa, har birida 1 dan 4 kishigacha, hamma tayyor bo'lsa server boshlaydi.
  * 'm' bilan boshlangan nom - navbatdan kelganlar xonasi: keyingi raqam jamoa kattaligi, birinchi jang xona to'lgandagina boshlanadi.
  * known - boshlangan o'yin qatnashchilari ({ s: joy, t: jamoa, n: ism }), uzilganlari ham.
  */
@@ -60,15 +62,15 @@ export class Room extends DurableObject {
 
   async fetch(req) {
     const q = new URL(req.url).searchParams, code = req.url.match(/\/ws\/(\w+)/)[1], quick = code[0] === 'm', pid = String(q.get('pid') || '').slice(0, 40), now = Date.now(), { 0: client, 1: ws } = new WebSocketPair();
-    const no = (e) => { ws.accept(); ws.send(JSON.stringify({ c: 'err', e })); ws.close(4000, e); return new Response(null, { status: 101, webSocket: client }); };
+    const ver = +q.get('v') || 0, lv = LV.test(q.get('lv')) ? q.get('lv') : ''; const no = (e) => { ws.accept(); ws.send(JSON.stringify({ c: 'err', e })); ws.close(4000, e); return new Response(null, { status: 101, webSocket: client }); };
     if (!pid) return no('bad'); let live = this.list(); const alive = this.r && (live.length || now - this.r.seen < KEEP);
-    if (q.get('new')) { if (alive && this.r.owner !== pid && !quick) return no('busy'); if (!alive) { this.r = { mode: quick || q.get('mode') === 'duel' ? 'duel' : 'coop', size: quick ? size(code[1]) : 0, owner: pid, host: 0, started: false, known: {}, seen: now }; } } else if (!alive) return no('none');
-    if (this.r.mode === 'duel' && q.get('v') !== VER) return no('bad'); const old = live.find((x) => x[1].pid === pid)?.[1];
+    if (q.get('new')) { if (alive && this.r.owner !== pid && !quick) return no('busy'); if (!alive) { this.r = { mode: quick || q.get('mode') === 'duel' ? 'duel' : lv && q.get('mode') === 'level' ? 'level' : 'coop', lv, size: quick ? size(code[1]) : 0, owner: pid, host: 0, started: false, known: {}, seen: now }; } } else if (!alive) return no('none');
+    if (ver < (NEED[this.r.mode] || 0)) return no('bad'); const old = live.find((x) => x[1].pid === pid)?.[1];
     for (const [w, a] of live) if (a.pid === pid) { w.serializeAttachment(null); this.send(w, { c: 'dup' }); w.close(4001, 'replaced'); } live = live.filter((x) => x[1].pid !== pid);
     if (this.r.started && !(pid in this.r.known)) return no('started'); if (live.length >= this.max) return no('full');
     const k = this.r.started && this.r.known[pid]; let slot = k ? k.s ?? k : 0, t = k?.t ?? old?.t; if (!this.r.started) while (live.some((x) => x[1].slot === slot)) slot++;
     if (t === undefined) t = this.r.mode === 'duel' && live.filter((x) => x[1].t).length < live.filter((x) => !x[1].t).length ? 1 : 0;        // yangi kelgan odam kichikroq jamoaga tushadi
-    this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ pid, slot, t, name: clean(q.get('name')), away: false, at: now }); this.r.code = code; await this.sync(); return new Response(null, { status: 101, webSocket: client });
+    this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ pid, slot, t, v: ver, name: clean(q.get('name')), away: false, at: now }); this.r.code = code; await this.sync(); return new Response(null, { status: 101, webSocket: client });
   }
 
   /** Kim hostligini aniqlaydi va hammaga xona holatini yuboradi */
@@ -76,7 +78,7 @@ export class Room extends DurableObject {
     const L = this.list(skip), r = this.r; r.seen = Date.now(); if (!L.length) { r.started = false; return this.save(); }
     const ok = L.filter((x) => !x[1].away), now = L.find((x) => x[1].slot === r.host), own = L.find((x) => x[1].pid === r.owner);
     r.host = r.started ? (now && !now[1].away ? r.host : (ok[0] || L[0])[1].slot) : (own || L[0])[1].slot; await this.save();
-    const list = L.map(([, a]) => ({ s: a.slot, n: a.name, a: a.away, r: a.ready, t: a.t || 0 })), all = r.started && r.mode === 'duel' ? Object.values(r.known).filter((x) => x.n) : undefined; for (const [w, a] of L) this.send(w, { c: 'room', mode: r.mode || 'coop', bye, code: r.code, host: r.host, started: r.started, you: a.slot, size: r.size || 0, list, all });
+    const list = L.map(([, a]) => ({ s: a.slot, n: a.name, a: a.away, r: a.ready, t: a.t || 0, b: a.busy ? 1 : 0 })), all = r.started && r.mode === 'duel' ? Object.values(r.known).filter((x) => x.n) : undefined; for (const [w, a] of L) this.send(w, { c: 'room', mode: r.mode || 'coop', bye, code: r.code, host: r.host, own: (own || L[0])[1].slot, lv: r.mode === 'level' ? r.lv : undefined, started: r.started, you: a.slot, size: r.size || 0, list, all });
   }
   send(w, m) { try { w.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch { /* soket yopilgan */ } }
 
@@ -88,7 +90,11 @@ export class Room extends DurableObject {
     if (m.c === 'start' && host && !this.r.started && this.r.mode !== 'duel') await this.begin();
     else if (m.c === 'ready' && this.r.mode === 'duel') { a.ready = !!m.v; ws.serializeAttachment(a); if (!(await this.begin())) await this.sync(); }
     else if (m.c === 'team' && this.r.mode === 'duel' && !this.r.started) { const to = a.t ? 0 : 1; if (this.list().filter((x) => x[1].t === to).length >= TEAM) return; a.t = to; a.ready = false; ws.serializeAttachment(a); await this.sync(); }
-    else if (m.c === 'end' && host && this.r.started) { this.r.started = false; await this.sync(); await this.begin(true); }
+    else if (m.c === 'pick' && host && !this.r.started && this.r.mode !== 'duel' && a.v >= NEED.level && (m.lv === '' || LV.test(m.lv))) {        // xona egasi level tanladi, bo'sh - zavod
+      this.r.lv = m.lv; this.r.mode = m.lv ? 'level' : 'coop'; if (m.lv) for (const [w, x] of this.list()) if (!(x.v >= NEED.level)) { w.serializeAttachment(null); this.send(w, { c: 'err', e: 'bad' }); w.close(4000, 'bad'); }        // eski sahifa levelni bilmaydi
+      await this.sync();
+    } else if (m.c === 'back') { if (a.busy) { a.busy = false; ws.serializeAttachment(a); await this.sync(); } }        // natija oynasini yopib, xonaga qaytdi
+    else if (m.c === 'end' && host && this.r.started) { this.r.started = false; if (this.r.mode !== 'duel') for (const [w, x] of this.list()) if (x.v >= NEED.level) { x.busy = true; w.serializeAttachment(x); } await this.sync(); await this.begin(true); }
     else if (m.c === 'away') { a.away = !!m.v; ws.serializeAttachment(a); await this.sync(); }
     else if (m.c === 'bye') { delete this.r.known[a.pid]; if (this.r.owner === a.pid) this.r.owner = this.list(ws)[0]?.[1].pid || a.pid; ws.serializeAttachment(null); ws.close(1000, 'bye'); await this.sync(ws, a.slot); }
   }
@@ -101,7 +107,7 @@ export class Room extends DurableObject {
   /** O'yinni boshlaydi. Jangda ikkala jamoada odam bo'lib, hamma tayyor bo'lishi shart; auto - faqat jang uchun (revansh oldindan bosilgan bo'lsa) */
   async begin(auto) {
     const L = this.list(), r = this.r, duel = r.mode === 'duel'; if (r.started || L.length < 2 || (duel ? !L.every((x) => x[1].ready) || !L.some((x) => x[1].t) || L.every((x) => x[1].t) || (r.size && !r.played && L.length < r.size * 2) : auto)) return false; r.played = true; r.begun = this.swept = Date.now();
-    for (const [w, a] of L) if (a.ready) { a.ready = false; w.serializeAttachment(a); } r.started = true; r.known = Object.fromEntries(L.map((x) => [x[1].pid, { s: x[1].slot, t: x[1].t || 0, n: x[1].name }])); await this.sync(); return true;
+    for (const [w, a] of L) if (a.ready || a.busy) { a.ready = a.busy = false; w.serializeAttachment(a); } r.started = true; r.known = Object.fromEntries(L.map((x) => [x[1].pid, { s: x[1].slot, t: x[1].t || 0, n: x[1].name }])); await this.sync(); return true;
   }
   async webSocketClose(ws, code) { this.rate.delete(ws); this.heard.delete(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* allaqachon yopilgan */ } if (ws.deserializeAttachment()) await this.sync(ws); }
   async webSocketError(ws) { await this.webSocketClose(ws); }
@@ -147,7 +153,7 @@ export class User extends DurableObject {
     } else if (m.c === 'yes') { if (u.in[to] !== undefined) await this.accept(me, to, no); }
     else if (m.c === 'no') { if (u.in[to] === undefined) return; delete u.in[to]; u.no[to] = Date.now(); await this.save(); await this.list(me); }
     else if (m.c === 'del') { if (!u.f[to] && !u.out[to]) return; delete u.f[to]; delete u.out[to]; await this.save(); await this.pal(to).drop(me); await this.list(me); }
-    else if (m.c === 'inv') { if (!u.f[to] || !/^\d{5}$/.test(m.room)) return no('none'); if (!(await this.pal(to).invite(me, u.n, String(m.room), m.mode === 'duel' ? 'duel' : 'coop'))) return no('off'); this.send(ws, { c: 'sent', to }); }
+    else if (m.c === 'inv') { if (!u.f[to] || !/^\d{5}$/.test(m.room)) return no('none'); if (!(await this.pal(to).invite(me, u.n, String(m.room), ['duel', 'level'].includes(m.mode) ? m.mode : 'coop', LV.test(m.lv) ? m.lv : undefined))) return no('off'); this.send(ws, { c: 'sent', to }); }
     else if (m.c === 'late') { if (u.f[to]) await this.pal(to).late(me); }
   }
   /** Birinchi xabar: kod egasi ekanini maxfiy kalit bilan tasdiqlaydi. Yangi kod shu yerda ochiladi */
@@ -182,7 +188,7 @@ export class User extends DurableObject {
   /** Narigi tomon do'stlikdan chiqardi yoki so'rovini qaytarib oldi */
   async drop(from) { const u = this.u; if (!u || (!u.f[from] && u.in[from] === undefined)) return; delete u.f[from]; delete u.in[from]; await this.save(); this.tell({ c: 'gone', to: from }); }
   async seen(from, x) { const f = this.u?.f[from]; if (!f) return null; if (f.n !== x.n) { f.n = x.n; await this.save(); } this.tell({ c: 'f', to: from, ...x }); return this.state(); }
-  invite(from, n, room, mode) { if (!this.u?.f[from] || !this.state().on) return false; this.tell({ c: 'inv', to: from, n, room, mode }); return true; }
+  invite(from, n, room, mode, lv) { if (!this.u?.f[from] || !this.state().on) return false; this.tell({ c: 'inv', to: from, n, room, mode, lv }); return true; }
   late(from) { if (this.u?.f[from]) this.tell({ c: 'late', to: from, n: this.u.f[from].n }); }
   async webSocketClose(ws, code) { this.rate.delete(ws); const a = ws.deserializeAttachment(); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* allaqachon yopilgan */ } if (a?.ok && this.u) { ws.serializeAttachment(null); await this.spread(a.code, ws); } }
   async webSocketError(ws) { await this.webSocketClose(ws); }

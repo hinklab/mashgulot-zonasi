@@ -1,4 +1,5 @@
 import { SERVER } from './net.js';
+import { levelTitle } from './levels.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 /** Sinovda bitta brauzerda bir nechta odam bo'lishi uchun: ?p=1, ?p=2 */
@@ -63,10 +64,10 @@ export class Friends {
   /** Do'stni chaqirish. Xona bo'lmasa, avval xona ochiladi */
   async call(c) {
     const g = this.g, N = g.net; if (!N.room) { const e = await g.scr.host(); if (e || !N.room) return; } if (N.quick || !this.up) { if (!this.up) this.#tell('Serverga ulanib bo\u2018lmadi. Internetni tekshiring.', true); return; }
-    this.sent.set(c, { t: performance.now(), room: N.code }); this.#send({ c: 'inv', to: c, room: N.code, mode: N.room.mode }); setTimeout(() => this.render(), AGAIN + 50); this.render(); const f = this.list?.f.find((x) => x.c === c); if (f) g.scr.lobby(`${f.n} chaqirildi. Javobi kutilmoqda.`);
+    this.sent.set(c, { t: performance.now(), room: N.code }); this.#send({ c: 'inv', to: c, room: N.code, mode: N.room.mode, lv: N.room.lv }); setTimeout(() => this.render(), AGAIN + 50); this.render(); const f = this.list?.f.find((x) => x.c === c); if (f) g.scr.lobby(`${f.n} chaqirildi. Javobi kutilmoqda.`);
   }
   #invite(m) {
-    this.inv = m; if (m) m.end = performance.now() + HOLD; $('inv').hidden = !m; if (!m) return; $('invT').textContent = `${m.n} sizni o\u2018yinga chaqirmoqda`; $('invS').textContent = m.mode === 'duel' ? 'Raqiblarga qarshi jang' : 'Robotlarga qarshi, birga';
+    this.inv = m; if (m) m.end = performance.now() + HOLD; $('inv').hidden = !m; if (!m) return; $('invT').textContent = `${m.n} sizni o\u2018yinga chaqirmoqda`; $('invS').textContent = m.mode === 'duel' ? 'Raqiblarga qarshi jang' : levelTitle(m.lv) || 'Robotlarga qarshi, birga';
     this.g.audio.ring(); this.#note(`${m.n} o\u2018yinga chaqirmoqda`, 'Qabul qilish uchun pauzani bosing');
   }
   #join() {
