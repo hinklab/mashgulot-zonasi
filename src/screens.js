@@ -21,7 +21,7 @@ const svg = (d, cls) => { const v = document.createElementNS('http://www.w3.org/
 const stars = (n, fresh) => { const b = el('span', 'stars' + (fresh ? ' fresh' : '')); b.setAttribute('role', 'img'); b.setAttribute('aria-label', `3 yulduzdan ${n} tasi`); b.append(...[0, 1, 2].map((i) => svg('M12 2.6l2.9 6.1l6.6.9l-4.8 4.6l1.2 6.6L12 17.6l-5.9 3.2l1.2-6.6L2.500 9.600l6.600-.9z', i < n ? 'on' : ''))); return b; };
 const lock = () => svg('M7 10.500V8a5 5 0 0 1 10 0v2.500M5.500 10.500h13v9.500h-13zM12 14v2.500', 'lock');
 const NEXT = { 2: 'otuvchi robotlar qo\u2018shiladi', 3: 'dronlar qo\u2018shiladi', 4: 'dushmanlar yanada ko\u2018p', 5: 'oxirgi jang, boss keladi' };
-const SCREENS = ['menu', 'coop', 'friends', 'settings', 'confirm', 'paused', 'levels', 'upgrade', 'end'];
+const SCREENS = ['menu', 'coop', 'friends', 'settings', 'layout', 'confirm', 'paused', 'levels', 'upgrade', 'end'];
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 /** Jangdan tashqari ekranlar: menyu, sozlamalar, pauza, tasdiqlash, kuchaytirish, natija */
@@ -30,7 +30,7 @@ export class Screens {
     this.g = g; this.name = ''; this.safeT = 0; this.back = null;
     const on = (id, f) => { $(id).onclick = f; };
     on('play', () => this.levels()); on('lvBack', () => this.show('menu', $('play'))); on('lvPick', () => g.claim(() => this.levels())); on('next', () => (g.prog.owed ? g.claim((u) => { this.#after(u); this.show('end'); }) : g.net.room ? g.net.next(this.#nextLv()) : g.open(this.#nextLv()))); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.again(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => { const c = g.camp && !g.net.room; g.toMenu(); if (c) this.levels(); });
-    on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('cno', () => this.close());
+    on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('layB', () => { $('turnB').textContent = 'Orqaga'; g.touch.pad.open(); this.show('layout'); }); on('layOk', () => this.arranged()); on('cno', () => this.close());
     on('restart', () => (g.range ? g.start('range') : this.confirm('Qaytadan boshlaysizmi?', 'Qaytadan boshlash', () => g.again()))); on('quit', () => (g.range ? g.toMenu() : g.net.on ? this.confirm(g.duel ? 'Jangdan chiqasizmi?' : 'Xonadan chiqasizmi?', 'Chiqish', () => g.toMenu(), g.duel ? (g.duel.alive[0] > 1 || g.duel.big ? 'Jamoangiz jangni sizsiz davom ettiradi.' : 'Chiqsangiz, raqib g\u2018olib bo\u2018ladi.') : 'Sheriklaringiz jangni sizsiz davom ettiradi.') : this.confirm('Bosh menyuga chiqasizmi?', 'Jangni tark etish', () => g.toMenu())));
     on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
     $('full').hidden = !document.fullscreenEnabled; $('addHome').hidden = document.fullscreenEnabled || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'To\u2018liq ekrandan chiqish' : 'To\u2018liq ekran'; });
@@ -74,6 +74,8 @@ export class Screens {
   #over(name) { this.back = { name: this.name, focus: document.activeElement }; this.show(name); }
   close() { const b = this.back; if (b) { this.back = null; this.show(b.name, b.focus); } }
   settings() { this.#over('settings'); }
+  /** Tugmalarni joylashtirish tugadi: sozlamalarga qaytadi, sozlamalar qayerdan ochilgani esda qoladi */
+  arranged() { $('turnB').textContent = 'Pauza'; this.g.touch.pad.close(); this.show('settings', $('layB')); }
   // ---------- sheriklar xonasi ----------
   /** Havola orqali kelgan bo'lsa, kod tayyor turadi */
   invited() { const d = /^#dost=(\d{8})$/.exec(location.hash); if (d && this.g.net.ready) { history.replaceState(null, '', location.pathname + location.search); this.friends(d[1]); return; } const m = /^#xona=(\d{5})$/.exec(location.hash); if (!m || !this.g.net.ready) return; $('coCode').value = m[1]; this.coop(); if ($('coName').value) this.#at($('coJoin')); else $('coName').focus(); }
@@ -132,7 +134,7 @@ export class Screens {
   key(e) {
     const act = document.activeElement, c = e.code;
     if (e.repeat && (c === 'Space' || c === 'Enter')) { e.preventDefault(); return; }
-    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); else if (this.name === 'levels') $('lvBack').click(); else if (this.name === 'upgrade' && !$('upLater').hidden) $('upLater').click(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'layout') this.arranged(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); else if (this.name === 'levels') $('lvBack').click(); else if (this.name === 'upgrade' && !$('upLater').hidden) $('upLater').click(); return; }
     const d = this.name === 'upgrade' && /^(?:Digit|Numpad)([123])$/.exec(c); if (d) { if (!this.#guarded()) $('cards').children[d[1] - 1]?.click(); return; }
     // Hech narsa tanlanmagan bo'lsa, Enter ekranning asosiy tugmasini bosadi
     if (c === 'Enter' || c === 'NumpadEnter') { if (!act?.matches('button, input, a')) { const L = this.#list(), b = L.find((x) => 'first' in x.dataset) || L.find((x) => x.classList.contains('main')); if (b && !this.#guarded()) { e.preventDefault(); b.click(); } } return; }
