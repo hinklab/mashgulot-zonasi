@@ -170,7 +170,7 @@ export class Enemy {
     else if (this.act === 'land') { low = 0.22 * (1 - this.t / 0.5); bx = 0.3; armS = 0.6; this.steer(dt, dir, 0, 0, this.yaw); if (this.t > 0.5) { this.act = null; this.cd = rand(0.9, 1.5); } }
     else if (!this.net) {
       let busy = 0; for (const e of g.enemies) if (e !== this && e.type === 'runner' && e.act && e.act !== 'stun') busy++;
-      this.path(dir); let sp = this.speed, face = null; const wait = this.cd > 0 || busy >= 3;
+      this.path(dir); let sp = this.speed, face = null; const end = !dir.lengthSq(), wait = this.cd > 0 || busy >= 3;
       if (wait && this.dist < 3.6 && this.sees && Math.abs(this.dy) < 0.8) {          // navbat kutib atrofida aylanadi
         const c = Math.cos(this.toP), q = Math.sin(this.toP), k = clamp((this.dist - 2.9) * 1.2, -1, 1); dir.set(c * this.strafe + q * k, 0, -q * this.strafe + c * k).normalize(); sp *= 0.62; face = this.toP; lean = 0.15; low = 0.07; if ((this.strafeT -= dt) <= 0) { this.strafeT = rand(0.8, 2.2); this.strafe *= -1; }
       } else {
@@ -178,13 +178,14 @@ export class Enemy {
         else if (this.dist > 4 && this.dist < 15 && this.sees) { const a = this.flank * 0.85 * clamp((this.dist - 4) / 6, 0, 1), c = Math.cos(a), q = Math.sin(a), x = dir.x * c + dir.z * q, z = dir.z * c - dir.x * q; if (g.world.walkClear(this.pos, _f.set(this.pos.x + x * 1.6, this.pos.y, this.pos.z + z * 1.6))) dir.set(x, 0, z); }          // yondan o'raydi
         this.unjam(dt, dir);
       }
+      if (this.hop > 0) { this.hop -= dt; if (this.grounded) this.hop = 0; else { dir.set(Math.sin(this.toP), 0, Math.cos(this.toP)); sp = clamp((this.dist - 0.9) / Math.max(this.hop, 0.12), 0, 9); } }          // havoda: tepadagi o'yinchi yoniga tushadi
       this.steer(dt, dir, sp, 9, face); if (this.dist > 5 && this.dodgeCd <= 0 && this.#aimed()) { this.dodgeCd = rand(1.8, 3.4); const q = Math.random() < 0.5 ? -1 : 1; this.push.set(Math.cos(this.toP) * q, 0, -Math.sin(this.toP) * q).multiplyScalar(8.5); this.kz.v -= q * 5; }
       if (busy < 3 && this.cd <= 0 && !P.dead && this.age > 0.8) {
         if (this.dist < 1.9 && Math.abs(this.dy) < 1.3) { this.act = 'wind'; this.t = 0; }
         else if (this.dist > 3.6 && this.dist < 6.6 && Math.abs(this.dy) < 0.6 && this.sees && this.grounded && Math.random() < dt * 1.1 && g.world.walkClear(this.pos, P.pos)) { this.act = 'crouch'; this.t = 0; g.audio.charge(this.pos); }
       }
       // Balandda turgan o'yinchiga sakraydi
-      if (!this.act && this.dy > 0.7 && this.dist < 4.5 && this.grounded && this.cd <= 0 && !g.world.walkClear(this.pos, P.pos)) { this.vel.y = Math.min(14.5, Math.sqrt(44 * (this.dy + 0.7))); this.grounded = false; this.push.set(Math.sin(this.toP), 0, Math.cos(this.toP)).multiplyScalar(this.dist * 3.4); this.yaw = this.toP; this.cd = 1.6; this.sq.v += 4; g.audio.from(this.pos, () => g.audio.jump()); }
+      if (!this.act && this.dy > 0.7 && this.dist < (end ? 7.5 : 4.5) && this.grounded && this.cd <= 0 && !g.world.walkClear(this.pos, P.pos)) { const vy = this.vel.y = Math.min(17.5, Math.sqrt(44 * (this.dy + 0.7))); this.hop = (vy + Math.sqrt(Math.max(0, vy * vy - 44 * this.dy))) / 22; this.grounded = false; this.yaw = this.toP; this.cd = 1.6; this.sq.v += 4; g.audio.from(this.pos, () => g.audio.jump()); }
     }
     const air = !this.grounded; if (air) this.sqT = 1.08; this.move(dt); if (air && this.grounded) this.sq.v -= 3; m.walk(dt, this.lx, this.lz, { lean, low: this.low = damp(this.low || 0, low, 14, dt), grounded: this.grounded }); this.#step(0.05);
     this.bx = damp(this.bx || 0, bx, 14, dt); m.body.rotation.x += this.bx; m.head.rotation.x = damp(m.head.rotation.x, -this.bx * 0.9 - clamp(this.dy * 0.12, -0.4, 0.4), 10, dt); m.head.rotation.y = damp(m.head.rotation.y, clamp(wrapAngle(this.toP - this.yaw), -1, 1) * 0.8, 10, dt);
@@ -201,6 +202,8 @@ export class Enemy {
     // O'yinchi pana ortida: darrov aylanib o'tmaydi, bir necha soniya joyida poylab turadi, keyin yaqinlashadi
     else if (hold) { dir.set(Math.cos(this.toP) * this.strafe, 0, -Math.sin(this.toP) * this.strafe); sp *= 0.35; }
     else if (this.net) dir.set(0, 0, 0);
+    // Konteyner tepasidagi o'yinchi yaqindan ko'rinmaydi: orqaga chekinib, ko'rinadigan joy topadi
+    else if (!this.sees && this.dy > 1.5 && this.dist < 12) { dir.set(-Math.sin(this.toP), 0, -Math.cos(this.toP)); this.unjam(dt, dir); }
     else if (!this.sees || this.dist > 17) { this.path(dir); this.unjam(dt, dir); }
     else { const c = Math.cos(this.toP), s = Math.sin(this.toP), away = this.dist < 7 ? -1 : 0; dir.set(c * this.strafe + s * away, 0, -s * this.strafe + c * away).normalize(); sp *= 0.7; if (this.cd <= 0 && this.age > 1 && !P.dead) { this.act = 'aim'; this.t = 0; g.audio.charge(this.pos); } }
     this.steer(dt, dir, sp, 7, this.sees || hold ? this.toP : null); if (this.move(dt)) this.strafeT -= dt * 4;
@@ -250,8 +253,8 @@ export class Enemy {
       default: if (this.net) break;
         if (this.dist > 6 || !this.sees) this.path(dir);
         if (this.cd <= 0 && !P.dead) {
-          this.t = 0; this.fired = 0; this.hitDone = false; const r = Math.random();
-          if (this.dist < 6.5 && r < 0.75) this.act = 'slam'; else if (this.dist > 8 && r < (p2 ? 0.3 : 0.24) && this.#landing()) this.act = 'jump'; else if (p2 && r < 0.36) this.act = 'rockets'; else if (p2 && this.sees && this.dy < 1 && r < 0.6) this.act = 'charge'; else if (this.sees) this.act = 'volley'; else if (p2) this.act = 'rockets'; else this.cd = 0.4;
+          this.t = 0; this.fired = 0; this.hitDone = false; const r = Math.random(), up = this.dy > 1.5;        // tepadagi o'yinchiga yerga urish yetmaydi: raketa yog'diradi
+          if (this.dist < 6.5 && !up && r < 0.75) this.act = 'slam'; else if (this.dist > 8 && r < (p2 ? 0.3 : 0.24) && this.#landing()) this.act = 'jump'; else if ((p2 && r < 0.36) || (up && r < 0.6)) this.act = 'rockets'; else if (p2 && this.sees && this.dy < 1 && r < 0.6) this.act = 'charge'; else if (this.sees) this.act = 'volley'; else if (p2 || up) this.act = 'rockets'; else this.cd = 0.4;
           if (this.act) g.audio.charge(this.pos);
         }
     }

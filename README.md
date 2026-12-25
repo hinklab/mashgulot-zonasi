@@ -8,7 +8,7 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 |---|---|
 | src/character.js | Personaj modeli va animatsiyasi |
 | src/player.js | Harakat, kamera, otish |
-| src/moves.js | Parkur: to'siqdan oshish va sirpanish pozalari |
+| src/moves.js | Parkur: to'siqdan oshish, konteynerga tirmashish, sakrash va sirpanish pozalari |
 | src/weapons.js | Qurollar (`WEAPONS`) va kuchaytirishlar (`UPGRADES`): zarar, o'qdon, tezlik. `advise` eng mosini "Tavsiya" deb belgilaydi |
 | src/enemies.js | Robotlar va bossning aqli, parchalanishi (jon, tezlik: `TYPES`) |
 | src/robots.js | Robotlar modellari va qadami |

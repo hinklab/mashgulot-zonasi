@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { Character } from './character.js';
 import { Ghosts } from './ghosts.js';
 import { WEAPONS } from './weapons.js';
-import { findVault } from './moves.js';
+import { findVault, findClimb, kh } from './moves.js';
 import { Cover, findCover } from './cover.js';
 import { Bubble } from './shield.js';
 import { V, clamp, damp, dampAngle, wrapAngle, rand, lerp, smooth } from './util.js';
 
 const R = 0.42, H = 1.75, GRAV = 22, JUMP = 8.2, LEAP = 8.4;
-const _d = V(), _a = V(), _b = V(), _c = V();
+const _d = V(), _a = V(), _b = V(), _c = V(), _y = [0];
 
 export class Player {
   constructor(game) {
@@ -25,7 +25,7 @@ export class Player {
       yaw: Math.PI, pitch: -0.05, facing: Math.PI, hp: 100, maxHp: 100, dead: false, grounded: true, visY: 0,
       wi: 0, owned: 1, dmgK: 1, magK: 1, reloadK: 1, critK: 2, chain: 0, charge: 0, leech: 0, boom: 0, spearMax: 2, spearTime: 9, rollTime: 0.95, rollSafe: 0.42,
       reserve: 150, fireT: 0, combatT: 0, reloadT: -1, bloom: 0, recoilP: 0,
-      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, shotsCrit: 0, camDist: 4.3,
+      rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, up: false, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, shotsCrit: 0, camDist: 4.3,
     });
     this.mags = WEAPONS.map((w) => w.mag); this.char.setGun(0);
     for (const s of this.flying) this.g.scene.remove(s.mesh); this.flying = [];
@@ -35,7 +35,7 @@ export class Player {
   get mag() { return this.mags[this.wi]; } set mag(v) { this.mags[this.wi] = v; }
   get magSize() { return Math.round(this.W.mag * this.magK); }
   get reloadTime() { return this.W.reload * this.reloadK; }
-  /** Otib bo'lmaydigan harakat: dumalash, sirpanish yoki to'siqdan oshish */
+  /** Otib bo'lmaydigan harakat: dumalash, sirpanish, to'siqdan oshish yoki tirmashish */
   get act() { return this.rollT >= 0 || this.slideT >= 0 || !!this.vault; }
   /** Past holat: dumalash, sirpanish, o'tirish yoki past pana ortida */
   get low() { return this.rollT >= 0 || this.slideT >= 0 || this.duck > 0.5; }
@@ -110,9 +110,11 @@ export class Player {
 
     if (inp.jumpPressed) this.jumpBuf = 0.14;
     if (this.cover && (inp.jumpPressed || inp.rollPressed)) {        // past to'siqdan oshib chiqish yoki dumalab ochiqqa chiqish
-      const n = this.cover.n; if (inp.jumpPressed && this.cover.low) this.#startVault(_b.copy(n).negate(), 0); else if (inp.rollPressed && (!moving || _d.dot(n) < -0.3)) { _d.copy(n); this.rollOut = true; } this.cover = null;
+      const n = this.cover.n; if (inp.jumpPressed) { _b.copy(n).negate(); if (this.cover.low) this.#startVault(_b, 0); else this.#startClimb(_b, 1.1); } else if (inp.rollPressed && (!moving || _d.dot(n) < -0.3)) { _d.copy(n); this.rollOut = true; } this.cover = null;
     }
     if (!this.act && !this.dead && (this.jumpBuf > 0 || (sprint && this.grounded && hv > 5))) this.#startVault(moving ? _d : _a.set(sy, 0, cy), hv);
+    // Baland devor: sakrash bosilsa tirmashadi, havoda devorga qarab uchsa chetidan ushlab oladi
+    if (!this.act && !this.dead) { if (this.jumpBuf > 0) this.#startClimb(moving ? _d : _a.set(sy, 0, cy), sprint ? 1.4 : 1.05); else if (!this.grounded && this.coyote <= 0 && moving && v.y < 5.5) this.#startClimb(_d, 0.72); }
     if (inp.rollPressed && !this.dead && !this.act && this.rollCd <= 0 && sprint && this.grounded && hv > 5.5) {
       this.slideT = 0; this.rollCd = this.rollTime + 0.25; this.invuln = this.rollSafe; this.rollDir = _d.clone(); this.facing = Math.atan2(_d.x, _d.z); this.flow = Math.min(1, this.flow + 0.35); g.audio.dash(); g.audio.skid(); this.char.squash(-2.5);
     } else if (inp.rollPressed && !this.dead && !this.act && this.rollCd <= 0) {
@@ -134,9 +136,9 @@ export class Player {
     }
     if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead && !this.act) { v.y = JUMP; this.crouch = false; this.grounded = false; this.coyote = this.jumpBuf = 0; g.audio.jump(); this.char.squash(4.2); g.fx.burst(p, 10, 2.8, 'dust', { jit: 0.16, life: 0.5, size: 0.45, grav: -0.2 }); if (sprint) this.#leap(hv); }
     const px = p.x, pz = p.z;
-    if (this.vault) this.#vaultStep(dt); else {
+    if (this.vault?.climb) this.#climbStep(dt, moving); else if (this.vault) this.#vaultStep(dt); else {
     v.y -= (this.flipT < 0 ? GRAV : Math.abs(v.y) < 2.2 ? 16.5 : v.y > 0 ? 23 : 26) * dt; p.x += v.x * dt; p.z += v.z * dt; w.resolve(p, R, H);
-    const oldY = p.y; p.y += v.y * dt;
+    const oldY = p.y; p.y += v.y * dt; if (v.y > 0) { const c = w.ceil(p.x, p.z, R, oldY + H); if (p.y + H > c) { p.y = c - H; v.y = 0; } }
     const gy = w.ground(p.x, p.z, R, Math.max(oldY, p.y));
     if (p.y <= gy + (this.grounded && v.y <= 0 ? 0.42 : 0) && v.y <= 0) {
       if (!this.grounded && v.y < -5) { g.audio.land(); this.char.squash(clamp(v.y * 0.42, -6, -2.4)); g.fx.addShake(0.08); if (v.y < -9) g.fx.ring(p.clone().setY(gy + 0.06), 1.7, 'haze', 0.35); g.fx.burst(p, 8, 2, 'dust', { jit: 0.16, life: 0.5, size: 0.4, grav: 0 }); }
@@ -178,8 +180,8 @@ export class Player {
     if (this.shieldT > 0 && (this.shieldT -= dt) <= 0) { this.shieldT = 0; g.audio.shieldOff(); }
     this.bubble.update(dt, this.dead ? 0 : this.shieldT, p.x, this.visY, p.z, this.low);
     // Soya izlari: dumalash, sakrash va yugurish boshlanishida
-    this.burstT = Math.max(0, this.burstT - dt); this.rush = damp(this.rush, this.rollT >= 0 ? 1 : this.act ? 0.7 : this.flipT >= 0 ? 0.85 : this.burstT > 0 ? 0.75 : sprint ? 0.42 : 0, this.rollT >= 0 ? 24 : 7, dt);
-    if (this.act || this.flipT >= 0 || this.burstT > 0) { if ((this.ghostT -= dt) <= 0) { this.ghostT = 0.085; this.ghosts.snap(this.rollT >= 0 ? 1 : this.act || this.flipT >= 0 ? 0.3 : 0.6); } } else this.ghostT = 0;
+    this.burstT = Math.max(0, this.burstT - dt); this.rush = damp(this.rush, this.rollT >= 0 ? 1 : V1?.climb ? 0 : this.act ? 0.7 : this.flipT >= 0 ? 0.85 : this.burstT > 0 ? 0.75 : sprint ? 0.42 : 0, this.rollT >= 0 ? 24 : 7, dt);
+    if ((this.act && !V1?.climb) || this.flipT >= 0 || this.burstT > 0) { if ((this.ghostT -= dt) <= 0) { this.ghostT = 0.085; this.ghosts.snap(this.rollT >= 0 ? 1 : this.act || this.flipT >= 0 ? 0.3 : 0.6); } } else this.ghostT = 0;
     this.ghosts.update(dt);
     if (this.skidT > 0 && Math.random() < dt * 30) g.fx.burst(_a.set(p.x + v.x * 0.05, p.y + 0.08, p.z + v.z * 0.05), 1, 2.2, 'dust', { jit: 0.16, life: 0.4, size: 0.3, grav: -0.3 });
     // Oyoq yerga tekkan paytda ovoz va chang
@@ -201,6 +203,24 @@ export class Player {
     this.vault = vt; this.jumpBuf = this.coyote = 0; this.flipT = -1; this.facing = Math.atan2(dir.x, dir.z); this.vel.y = 0; if (this.reloadT >= 0) this.reloadT = -1; if (J || fast) this.combatT = 0;
     this.flow = Math.min(1, this.flow + 0.35); this.char.squash(3); this.g.audio.jump();
   }
+  #startClimb(dir, reach) {
+    const air = !this.grounded && this.coyote <= 0, c = findClimb(this.g.world, this.pos, dir, reach, R, H, air); if (!c) return;
+    const y = this.pos.y, h = c.top - y, at = (k) => Math.max(y, c.top - k); c.T = (0.6 + 0.16 * h) * (this.sprinting ? 0.85 : 1); c.t = air ? 0.2 : 0; c.side = V(c.dir.z, 0, -c.dir.x);
+    // Balandlik: osilish -> devorga tepinib ko'tarilish -> tizza bilan tepaga chiqish
+    c.Y = [[0, y], [0.08, y], [0.24, at(1.72)], [0.36, at(1.5)], [0.6, at(0.55)], [0.8, c.top - 0.06], [1, c.top]]; if (air) c.Y = [[0.2, y], [0.34, at(1.5)], [0.6, at(0.55)], [0.8, c.top - 0.06], [1, c.top]];
+    this.vault = c; this.jumpBuf = this.coyote = this.combatT = 0; this.flipT = this.reloadT = -1; this.cover = null; this.crouch = this.grounded = false; this.facing = Math.atan2(c.dir.x, c.dir.z); this.vel.set(0, 0, 0); this.char.squash(air ? -2 : 3.6); if (!air) this.g.audio.jump();
+  }
+  #climbStep(dt, moving) {
+    const v = this.vault, p = this.pos, g = this.g, was = v.t, q = (v.t = Math.min(1, v.t + dt / v.T)), on = (k) => was < k && q >= k;
+    if (v.seam && q >= 0.56) {        // tirqishdan ushlab turib yana sakraydi: yuqorigi konteyner chetigacha
+      const y = p.y, top = v.seam.y; v.low = v.edge; v.edge = v.seam; v.seam = null; v.top = top; v.from.copy(p); v.wait = 0.13; v.t = 0.16; v.T = 0.6 + 0.16 * (top - y); v.Y = [[0.16, y], [0.3, top - 1.72], [0.4, top - 1.45], [0.6, top - 0.55], [0.8, top - 0.06], [1, top]]; this.char.squash(-1.6); return;
+    }
+    if (v.wait > 0) { v.wait -= dt; v.t = 0.16; if (v.wait <= 0) { g.audio.jump(); this.char.squash(3); } return; }
+    const a = smooth((q - (v.Y[0][0])) / 0.2), b = smooth((q - 0.56) / 0.36); p.x = lerp(lerp(v.from.x, v.wall.x, a), v.to.x, b); p.z = lerp(lerp(v.from.z, v.wall.z, a), v.to.z, b); p.y = Math.max(v.Y[0][1], kh(q, v.Y, _y)[0]); this.vel.set(0, 0, 0); this.grounded = false;
+    if (on(0.23)) { g.audio.cover(); this.char.squash(-1.8); g.fx.burst(v.edge, 6, 1.6, 'dust', { jit: 0.3, life: 0.4, size: 0.3, grav: -0.2 }); }
+    if (on(0.38) || on(0.54)) { g.audio.step(false); g.fx.burst(_a.copy(p).addScaledVector(v.dir, 0.38).setY(p.y + 0.25), 3, 1.2, 'dust', { jit: 0.1, life: 0.35, size: 0.26, grav: 0.4 }); }
+    if (q >= 1) { this.vault = null; p.y = v.top; this.grounded = true; this.coyote = 0.1; if (moving) this.vel.set(_d.x * 3, 0, _d.z * 3); this.flow = Math.min(1, this.flow + 0.2); g.audio.land(); this.char.squash(-2); this.stepKick = 1; g.fx.burst(p, 6, 1.8, 'dust', { jit: 0.16, life: 0.45, size: 0.34, grav: 0 }); }
+  }
   #vaultStep(dt) {
     const v = this.vault, p = this.pos, g = this.g, was = v.t; v.t = Math.min(1, v.t + dt / v.T); const q = v.t;
     p.x = v.from.x + v.dir.x * v.len * q; p.z = v.from.z + v.dir.z * v.len * q;
@@ -212,7 +232,7 @@ export class Player {
   /** Ctrl yoki telefondagi tugma: panaga berkinish, pana bo'lmasa o'tirish */
   #duckInput(dt, inp, moving, sy, cy) {
     const g = this.g, w = g.world, ok = this.grounded && !this.act && !this.dead;
-    if ((this.nearT -= dt) <= 0) { this.nearT = 0.12; this.near = ok && !this.cover ? findCover(w, this.pos, R, H, sy, cy) : null; }
+    if ((this.nearT -= dt) <= 0) { this.nearT = 0.12; this.near = ok && !this.cover ? findCover(w, this.pos, R, H, sy, cy) : null; const n = this.cover?.n; this.up = ok && !this.crouch && !!findClimb(w, this.pos, n ? _b.copy(n).negate() : _b.set(sy, 0, cy), 1.05, R, H); }
     if (!inp.coverPressed || !ok) return;
     if (this.cover) { this.cover = null; this.crouch = false; return; }
     const f = this.crouch ? null : findCover(w, this.pos, R, H, sy, cy, this.sprinting ? 1.3 : 0.8);
@@ -232,6 +252,7 @@ export class Player {
   #actPose() {
     const v = this.vault, p = this.pos, A = this.actP || (this.actP = { hands: [V(), V()] });
     if (this.slideT >= 0) { const s = Math.sin(this.facing), c = Math.cos(this.facing); A.slide = true; A.t = Math.min(1, this.slideT); A.hold = smooth((A.t - 0.12) / 0.1) * (1 - smooth((A.t - 0.84) / 0.12)); A.hands[1].set(p.x + c * 0.44 - s * 0.3, this.visY, p.z - s * 0.44 - c * 0.3); return A; }
+    if (v?.climb) { const q = v.t, k = v.low ? smooth((q - 0.16) / 0.12) : 1; A.slide = false; A.kind = 3; A.t = v.wait > 0 ? 0.16 + v.wait / 0.13 * 0.4 : q; A.hold = (v.low ? 1 : smooth((q - 0.12) / 0.11)) * (1 - smooth((q - 0.72) / 0.14)); for (const i of [0, 1]) A.hands[i].copy(v.edge).addScaledVector(v.side, i ? 0.27 : -0.27).setY(v.low ? lerp(v.low.y, v.edge.y, k) : v.edge.y); return A; }
     if (!v) return null; const q = v.t, m = (v.a + v.b) / 2, lead = [0.34, 0, 0][v.kind], at = Math.min(v.near + 0.45, (v.near + v.far) / 2 + 0.2), d = v.len * q + lead - at;
     A.slide = false; A.kind = v.kind; A.t = q < m ? q / m * 0.42 : 0.42 + (q - m) / (1 - m) * 0.58; A.hold = smooth((0.75 - Math.abs(d)) / 0.4);
     const w = [0.2, 0.46, 0.46][v.kind]; for (const i of [0, 1]) A.hands[i].copy(v.from).addScaledVector(v.dir, at).addScaledVector(v.side, i ? w : -w).setY(v.top); return A;
@@ -333,7 +354,7 @@ export class Player {
     this.shoulder = damp(this.shoulder, cv && !cv.low && (cv.mode === 'side' ? cv.side : cv.look) < 0 && -(d.x * cv.n.x + d.z * cv.n.z) > 0 ? -1 : 1, 6, dt);
     const side = lerp(0.62, 0.68, z) * this.shoulder * (1 - dk), dist = lerp(4.3 - this.relCam * 0.9 + this.rush * 0.55 * calm - dk * 0.8, this.W.near || 2.1, z), up = lerp(1.78 - this.rush * 0.16, 1.62, z) - this.camLow * 0.72 - this.duck * (cv ? 0.3 : 0.42) + (cv && z > 0 ? Math.max(0, this.#gunY() - 1.3) * z : 0);
     // Sirpanishda kamera pastga tushib qiyshayadi, yonlab oshganda harakat tomonga og'adi
-    const sl = this.slideT >= 0 && this.slideT < 0.8 ? 1 : 0; this.camLow = damp(this.camLow, sl || (this.vault ? -0.7 : this.flipT >= 0 ? -0.3 : 0), sl ? 9 : this.vault ? 7 : this.camLow < 0 ? 2.2 : 6, dt); this.camTilt = damp(this.camTilt, sl ? -0.17 : this.vault ? [0, 0.06, -0.06][this.vault.kind] : this.flipT >= 0 ? (this.flipK ? 0.05 : -0.035) : 0, sl ? 8 : 6, dt);
+    const sl = this.slideT >= 0 && this.slideT < 0.8 ? 1 : 0; this.camLow = damp(this.camLow, sl || (this.vault ? -0.7 : this.flipT >= 0 ? -0.3 : 0), sl ? 9 : this.vault ? 7 : this.camLow < 0 ? 2.2 : 6, dt); this.camTilt = damp(this.camTilt, sl ? -0.17 : this.vault ? [0, 0.06, -0.06, 0][this.vault.kind] : this.flipT >= 0 ? (this.flipK ? 0.05 : -0.035) : 0, sl ? 8 : 6, dt);
     const pivot = _a.set(this.pos.x, this.visY + up - dk * 1.3, this.pos.z), sg = Math.sign(side) || 1, sd = Math.abs(side), right = _b.set(-Math.cos(yaw) * sg, 0, Math.sin(yaw) * sg);
     let h = w.raycast(pivot, right, sd, 0.2); pivot.addScaledVector(right, h ? Math.max(0, h.t - 0.02) : sd);
     const back = _c.copy(d).negate(); h = w.raycast(pivot, back, dist, 0.2); const want = h ? Math.max(0.25, h.t - 0.02) : dist;

@@ -352,6 +352,10 @@ export class World {
     }
     return h;
   }
+  /** Bosh ustidagi eng past sirt (osilib turgan konteyner tagi) */
+  ceil(x, z, r, head) {
+    let h = 1e9; for (const c of this.colliders) { if (c.y0 < head - 0.05 || c.y0 >= h) continue; const dx = x - clamp(x, c.x0, c.x1), dz = z - clamp(z, c.z0, c.z1); if (dx * dx + dz * dz < r * r) h = c.y0; } return h;
+  }
   /** Doirani qutilardan itarib chiqaradi. Devorga tegsa true */
   resolve(p, r, h) {
     let hit = false;
