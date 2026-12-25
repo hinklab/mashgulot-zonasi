@@ -141,8 +141,22 @@ function dye(g, swap) {
  * root ichidagi hamma to'rni bittaga yig'adi. Har qism o'z guruhi bilan qimirlashda davom etadi.
  * skip - alohida qoladigan to'rlar; key - bir xil modellar geometriyani bo'lishadi; base va swap - shu shaklning rangi boshqa nusxasi; r, cy - ko'rinish chegarasi.
  */
+const gather = (root, skip) => { const bones = [], L = []; root.traverse((o) => { if (!o.isMesh || skip.includes(o)) return; let i = bones.indexOf(o.parent); if (i < 0) i = bones.push(o.parent) - 1; L.push([o, i]); }); return [bones, L]; };
+/** Uzoqdagi sodda shakl: qismlar tartibi batch() bilan bir xil, shuning uchun o'sha suyaklar bilan yuradi */
+export function shape(root) { const [bones, L] = gather(root, []), g = weld(mergeGeometries(L.map(([o, i]) => flat(o, i)))); g.userData.bones = bones.length; return g; }
+/** Qizil chet uchun qobiq: bir joydagi nuqtalar bitta bo'ladi, rangi yo'q. Nuqtalari uch baravar kam, cheti ham uzilmaydi */
+export function hull(g) {
+  const P = g.attributes.position, N = g.attributes.normal, B = g.attributes.bi, I = g.index, at = new Map(), p = [], n = [], b = [], to = new Uint16Array(P.count), idx = [];
+  for (let i = 0; i < P.count; i++) {
+    const k = [B.getX(i), ...[P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v * 250))].join(); let j = at.get(k);
+    if (j === undefined) { at.set(k, (j = b.length)); p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(0, 0, 0); b.push(B.getX(i)); } to[i] = j; n[j * 3] += N.getX(i); n[j * 3 + 1] += N.getY(i); n[j * 3 + 2] += N.getZ(i);
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+  for (let i = 0; i < I.count; i += 3) { const x = to[I.getX(i)], y = to[I.getX(i + 1)], z = to[I.getX(i + 2)]; if (x !== y && y !== z && z !== x) idx.push(x, y, z); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); o.setAttribute('bi', new THREE.Float32BufferAttribute(b, 1)); o.setIndex(idx); return o;
+}
 export function batch(root, { key, base, swap, skip = [], r = 1.8, cy = 1, ...opt } = {}) {
-  const bones = [], L = []; root.traverse((o) => { if (!o.isMesh || skip.includes(o)) return; let i = bones.indexOf(o.parent); if (i < 0) i = bones.push(o.parent) - 1; L.push([o, i]); });
+  const [bones, L] = gather(root, skip);
   let g = key && geos.get(key); if (!g && geos.has(base)) geos.set(key, (g = dye(geos.get(base), swap))); if (!g) { g = weld(mergeGeometries(L.map(([o, i]) => flat(o, i)))); if (key) geos.set(key, g); if (base) geos.set(base, g); } for (const [o] of L) o.removeFromParent();
   const mat = actorMat({ bones: bones.length, ...opt }), m = new THREE.Mesh(g, mat), B = mat.userData.u.uB.value; m.receiveShadow = true; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r); root.add(m);
   if (opt.robot) { const o = m.userData.outline = new THREE.Mesh(g, outlineMat(bones.length, mat.userData.u)); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = m.boundingSphere; o.renderOrder = 1; root.add(o); }

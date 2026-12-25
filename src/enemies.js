@@ -1,3 +1,4 @@
+import { crowd } from './quality.js';
 import { V, damp, dampAngle, clamp, rand, wrapAngle, smooth, lerp, Spring } from './util.js';
 import { buildVisual, restore, setLook } from './robots.js';
 
@@ -16,7 +17,7 @@ const LIMIT = { wind: 0.34, slash: 0.3, crouch: 0.5, land: 0.5, stun: 0.5, aim: 
 const SH = { z: 0.62, w: 0.52, y0: 0.1, y1: 1.94 };
 const pools = { runner: [], shooter: [], drone: [], boss: [], guard: [], bomber: [] };
 let low = false;
-export function prewarm(scene, isLow) { low = isLow; const list = Object.entries({ runner: 7, shooter: 5, drone: 5, boss: 1, guard: 1, bomber: 1 }).flatMap(([t, n]) => Array.from({ length: n }, () => { const v = buildVisual(t, low); pools[t].push(v); scene.add(v.root); return v; })); return () => list.forEach((v) => scene.remove(v.root)); }
+export function prewarm(scene, isLow) { low = isLow; const list = Object.entries({ runner: 9, shooter: 6, drone: 5, boss: 1, guard: 3, bomber: 5 }).flatMap(([t, n]) => Array.from({ length: n }, () => { const v = buildVisual(t, low); pools[t].push(v); scene.add(v.root); return v; })); list.forEach((v, i) => v.lod?.(i % 2 === 1)); return () => list.forEach((v) => scene.remove(v.root)); }
 
 /* ---------- Parchalanish: yiqilgan robot bo'laklari sochiladi, keyin erib yo'qoladi ---------- */
 const _q = V(), GONE = { boss: [3.4, 1.2] };
@@ -42,7 +43,7 @@ class Wreck {
   dispose() { this.g.scene.remove(this.m.root); restore(this.m); this.m.M.CORE.color.copy(this.m.core); pools[this.type].push(this.m); }
 }
 /** Bo'laklar ro'yxatini yuritadi; ko'payib ketsa eng eskisi o'chadi */
-export function updateWrecks(g, dt) { const L = g.wrecks; while (L.length > (g.low ? 4 : 8)) L.shift().dispose(); for (let i = L.length - 1; i >= 0; i--) if (!L[i].update(dt)) L.splice(i, 1)[0].dispose(); }
+export function updateWrecks(g, dt) { const L = g.wrecks; while (L.length > (g.low ? crowd.wrecks : 8)) L.shift().dispose(); for (let i = L.length - 1; i >= 0; i--) if (!L[i].update(dt)) L.splice(i, 1)[0].dispose(); }
 
 const _d = V(), _e = V(), _f = V(), _c = V();
 
@@ -104,7 +105,8 @@ export class Enemy {
     const B = this.m.body.rotation; B.x += clamp(this.kx.step(0, dt), -0.7, 0.7); B.z += clamp(this.kz.step(0, dt), -0.6, 0.6);
     this.heat = damp(this.heat, this.heatT, 12, dt); this.glow = damp(this.glow, this.glowT, 16, dt); setLook(this.m, 1 - smooth(this.age / 0.7), this.heat + this.flash * 0.8, this.glow + this.flash * 0.6);
     const k = 0.86 + 0.14 * smooth(this.age / 0.5), y = clamp(this.sq.step(this.sqT, dt), 0.7, 1.28), w = 1 / Math.sqrt(y); this.zs = damp(this.zs, this.zT, 22, dt); this.m.root.scale.set(k * w, k * y, k * w * this.zs);
-    if (this.m.outline) this.m.outline.visible = this.far > 5; this.sync();
+    if (this.m.outline) { this.m.outline.visible = this.far > 5; const n = crowd.near * Math.max(1, 64 / g.camera.fov) * (this.type === 'boss' ? 1.6 : 1);        // mo'ljalga olganda uzoqdagi ham yaqin ko'rinadi
+      this.m.lod((this.lod = this.far > n + (this.lod ? -0.6 : 0.6))); } this.sync();
   }
   /** Eng yaqin tirik o'yinchi; sal yaqinroq bo'lgani uchun tez-tez almashtirmaydi */
   #pick(dt) {
@@ -165,7 +167,7 @@ export class Enemy {
   }
 
   /** Oyoq yerga tekkanda metall qadam ovozi */
-  #step(v) { if (this.m.stepped && this.far < 16) this.g.audio.noise({ dur: 0.05, f: 900, f2: 260, type: 'bandpass', q: 2, v, pos: this.pos }); }
+  #step(v) { if (this.m.stepped && this.far < 16) this.g.audio.tread(this.pos, v); }
 
   _runner(dt, g, P) {
     const dir = _e.set(0, 0, 0), m = this.m; let low = 0.02, lean = 0.42, bx = 0, armS = null;

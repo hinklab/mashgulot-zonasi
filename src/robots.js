@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, Limb, V, cyl, sph, tube, seg, detail, damp, clamp, rand, smooth, lerp } from './util.js';
-import { batch } from './lite.js';
+import { batch, shape, hull } from './lite.js';
 import { robotMat } from './shade.js';
 
 const PI = Math.PI, X = [PI / 2, 0, 0], RED = [3.6, 0.42, 0.12], BLUE = [0.16, 0.85, 2.9];
@@ -17,11 +17,12 @@ const [HULL, TRIM, DARK, BLADE, BONE, EYE, CORE] = ['HULL', 'TRIM', 'DARK', 'BLA
 const cache = new Map(), _c = new THREE.Color();
 /** key bo'yicha bir marta yig'iladigan qism (geometriyani shu turdagi hamma robot bo'lishadi) */
 function part(M, key, fn) {
+  if (detail.k < 0.4) key += ':far';
   if (!cache.has(key)) {
     const b = new Builder(), S = solid({ r: 'runner', s: 'shooter', d: 'drone', b: 'boss', g: 'guard', m: 'bomber' }[key[0]]), out = []; fn(b); const armor = [];
     for (const [mat, geos] of b.map) {
       if (!S[mat]) { out.push([mat, mergeGeometries(geos)]); continue; } const [hex, ...q] = S[mat]; _c.set(hex);
-      for (const g of geos) { const n = g.attributes.position.count, col = new Float32Array(n * 3), mr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { _c.toArray(col, i * 3); mr.set(q, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('mr', new THREE.BufferAttribute(mr, 3)); armor.push(g); }
+      for (const g of geos) { if (detail.k < 0.4 && armor.length) { g.computeBoundingSphere(); if (g.boundingSphere.radius < (key[0] === 'b' ? 0.13 : 0.075)) continue; } const n = g.attributes.position.count, col = new Float32Array(n * 3), mr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { _c.toArray(col, i * 3); mr.set(q, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('mr', new THREE.BufferAttribute(mr, 3)); armor.push(g); }
     }
     if (armor.length) out.push(['ARMOR', mergeGeometries(armor)]); cache.set(key, out);
   }
@@ -30,7 +31,7 @@ function part(M, key, fn) {
 
 /* ---------- Shakl yordamchilari ---------- */
 /** Mayda qismlar kamroq uchburchakdan: ko'zga bilinmaydi, telefonga yengil */
-const rbox = (w, h, d, r = 0.02) => detail.k < 1 && Math.max(w, h, d) < 0.16 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.6 && detail.k === 1 ? 2 : 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+const rbox = (w, h, d, r = 0.02) => detail.k < 1 && Math.max(w, h, d) < (detail.k < 0.4 ? 9 : 0.16) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) > 0.6 && detail.k === 1 ? 2 : 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 const torus = (r, t, arc = PI * 2, n = 28) => new THREE.TorusGeometry(r, t, seg(6, 4), seg(Math.min(n, r < 0.05 ? 12 : r < 0.13 ? 18 : r < 0.3 ? 24 : 32), 8), arc);
 /** Yuqori/pastga torayadigan quti: kx, kz - tepadagi kenglik nisbati */
 function taper(g, kx, kz = kx) {
@@ -270,10 +271,13 @@ const MODELS = {
 };
 
 /** Yangi robot ko'rinishi. mats - uDis/uHeat boshqaruvi uchun ro'yxat */
+const fars = new Map();
+/** Telefon: uzoqdagi robot va qizil chet uchun sodda shakl. Uzoqda farqi ko'rinmaydi, nuqtalari bir necha marta kam */
+function farShape(type) { let g = fars.get(type); if (!g) { const k = detail.k; detail.k = 0.25; try { const s = shape(MODELS[type](materials(true)).root); g = [s, hull(s)]; } finally { detail.k = k; } fars.set(type, g); } return g; }
 export function buildVisual(type, low) {
   const M = materials(low), m = MODELS[type](M); m.M = M; m.mats = Object.values(M); m.type = type;
   if (low) {        // telefonda butun robot bitta chizishda
-    const big = type === 'boss', fly = type === 'drone', b = batch(m.root, { key: type, robot: true, r: big ? 4.6 : fly ? 1.3 : 1.7, cy: big ? 2.4 : fly ? 0 : 0.9 }), u = b.material.userData.u; m.mats = [b.material]; u.uCut.value.set(fly ? -0.6 : 0, big ? 5.8 : fly ? 1.3 : 2.4); m.cut = u.uCut.value; m.cut0 = m.cut.x; m.outline = b.userData.outline;
+    const big = type === 'boss', fly = type === 'drone', b = batch(m.root, { key: type, robot: true, r: big ? 4.6 : fly ? 1.3 : 1.7, cy: big ? 2.4 : fly ? 0 : 0.9 }), u = b.material.userData.u; m.mats = [b.material]; u.uCut.value.set(fly ? -0.6 : 0, big ? 5.8 : fly ? 1.3 : 2.4); m.cut = u.uCut.value; m.cut0 = m.cut.x; m.outline = b.userData.outline; const near = b.geometry, [far, rim] = farShape(type); m.outline.geometry = rim; m.lod = (on) => { b.geometry = on ? far : near; };
     M.EYE.color = u.uEye.value.setRGB(1.35, 0.05, 0.016); M.CORE.color = u.uCore.value.setRGB(0.03, 0.34, 1.7);
   }
   m.eye = M.EYE.color.clone(); m.core = M.CORE.color.clone();

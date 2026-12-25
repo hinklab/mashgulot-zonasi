@@ -22,7 +22,7 @@ export class Player {
   reset() {
     this.pos.set(this.g.net.on ? [0, 1.6, -1.6, 3.2][this.g.net.slot] : 0, 0, 13); this.vel.set(0, 0, 0); this.dk = 0;
     Object.assign(this, {
-      yaw: Math.PI, pitch: -0.05, facing: Math.PI, ...STATS, hp: STATS.maxHp, dead: false, grounded: true, visY: 0,
+      yaw: Math.PI, pitch: -0.05, facing: Math.PI, headT: 0, ...STATS, hp: STATS.maxHp, dead: false, grounded: true, visY: 0,
       wi: 0, owned: 1, charge: 0,
       reserve: 150, fireT: 0, combatT: 0, reloadT: -1, bloom: 0, recoilP: 0,
       rollT: -1, rollCd: 0, spears: 2, spearCd: 0, zoom: 0, hurtT: 0, lowT: 0, skidT: 0, flipT: -1, flipK: 0, slideT: -1, vault: null, vaultN: 0, flow: 0, camTilt: 0, camLow: 0, burstT: 0, ghostT: 0, wasSprint: false, camRoll: 0, rush: 0, lvx: 0, lvz: 0, turn: 0, invuln: 0, relCam: 0, coyote: 0, jumpBuf: 0, crouch: false, duck: 0, cover: null, near: null, up: false, nearT: 0, shoulder: 1, deadT: 0, shieldT: 0, shieldMax: 7, shotsFired: 0, shotsHit: 0, shotsCrit: 0, camDist: 4.3,
@@ -184,7 +184,7 @@ export class Player {
       mx: v.x * cf - v.z * sf, mz: v.x * sf + v.z * cf, speed: this.rollT >= 0 ? 0 : Math.min(speed, 10), grounded: this.grounded || !!V1, sprint: sprint && this.slideT < 0, act: this.#actPose(),
       aiming: (this.combatT > 0) && !this.act && !this.dead, pitch: this.combatT > 0 ? this.pitch : 0, reload: this.reloadT, roll: this.rollT, dead: this.dead,
       duck: this.duck, cov: this.cover ? this.#covPose() : null,
-      turn: this.cover ? this.cover.look * 0.9 * (1 - this.cover.peek) : combat ? 0 : clamp(wrapAngle(this.yaw - this.facing) * (moving ? 0.25 : 0.4), -0.6, 0.6), ax: wx * cf - wz * sf, az: wx * sf + wz * cf, vy: this.grounded ? 0 : v.y, skid: this.skidT > 0 ? 1 : 0, flip: this.flipT, flipK: this.flipK, weak: this.hp / this.maxHp < 0.3 && !this.dead ? 1 : 0,
+      turn: this.#gaze(dt, combat, moving), ax: wx * cf - wz * sf, az: wx * sf + wz * cf, vy: this.grounded ? 0 : v.y, skid: this.skidT > 0 ? 1 : 0, flip: this.flipT, flipK: this.flipK, weak: this.hp / this.maxHp < 0.3 && !this.dead ? 1 : 0,
     });
     if (this.shieldT > 0 && (this.shieldT -= dt) <= 0) { this.shieldT = 0; g.audio.shieldOff(); }
     this.bubble.update(dt, this.dead ? 0 : this.shieldT, p.x, this.visY, p.z, this.low);
@@ -352,6 +352,15 @@ export class Player {
     const w = this.g.world, E = this.eyeCam, k = !E || E.m !== m ? 1 : Math.min(1, dt * 9), e = (this.eyeCam = k === 1 ? { m, yaw: m.yaw, pitch: m.pitch } : E); e.yaw += wrapAngle(m.yaw - e.yaw) * k; e.pitch += (m.pitch - e.pitch) * k; this.yaw = e.yaw;
     const cp = Math.cos(e.pitch), d = _d.set(Math.sin(e.yaw) * cp, Math.sin(e.pitch), Math.cos(e.yaw) * cp), p = _a.set(m.pos.x - Math.cos(e.yaw) * 0.6, m.pos.y + (m.low ? 1.25 : 1.75), m.pos.z + Math.sin(e.yaw) * 0.6), back = _c.copy(d).negate(), h = w.raycast(p, back, 4.4, 0.2);
     camera.position.copy(p).addScaledVector(back, h ? Math.max(0.25, h.t - 0.02) : 4.4); camera.rotation.set(e.pitch, e.yaw + Math.PI, 0, 'YXZ'); if (Math.abs(camera.fov - 64) > 0.05) { camera.fov = 64; camera.updateProjectionMatrix(); } this.char.root.visible = true;
+  }
+  /**
+   * Bosh kamera qaragan tomonga buriladi. Kamera yuz tomonga o'tgan sari bosh sekin to'g'rilanadi (to'g'ridan qaralsa, kameraga qaraydi) va narigi
+   * tomonga ham sekin o'tadi: burchak hech qayerda birdan almashmaydi.
+   */
+  #gaze(dt, combat, moving) {
+    if (this.cover) return (this.headT = damp(this.headT, this.cover.look * 0.9 * (1 - this.cover.peek), 18, dt)); if (combat) return (this.headT = damp(this.headT, 0, 18, dt));
+    const a = wrapAngle(this.yaw - this.facing), to = clamp(a * (moving ? 0.25 : 0.4), -0.6, 0.6) * (1 - smooth((Math.abs(a) - 1.7) / (Math.PI - 1.7))), v = 1.6 * dt;
+    return (this.headT += clamp((to - this.headT) * (1 - Math.exp(-7 * dt)), -v, v));
   }
   updateCamera(dt, camera) {
     const m = this.g.watch; if (m) { this.#follow(m, dt, camera); return; } this.eyeCam = null;

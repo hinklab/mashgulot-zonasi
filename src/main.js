@@ -18,7 +18,7 @@ import { Campaign } from './campaign.js';
 import { LEVELS } from './levels.js';
 import { Progress } from './progress.js';
 import { buildTunnel } from './tunnel.js';
-import { levelOf, applyLevel, FpsMeter } from './quality.js';
+import { levelOf, applyLevel, lighten, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
 import { Gyro, GYRO_MODE } from './gyro.js';
 import { WEAPONS, UPGRADES, advise } from './weapons.js';
@@ -41,9 +41,14 @@ class Game {
     this.enemies = []; this.shots = []; this.strikes = []; this.waves = []; this.queue = []; this.pickups = []; this.fuses = []; this.booms = []; this.wrecks = [];
     this.#pickupModels(); this.state = 'menu'; this.time = 0; this.meter = new FpsMeter(document.getElementById('fps')); this.meter.toggle(this.settings.fps);
     this.keys = {}; this.inp = { dx: 0, dy: 0, fire: false, aim: false }; this.#reset(); this.ui = new UI(this); this.touch = new Touch(this); this.gyro = new Gyro(this); this.scr = new Screens(this); this.pals = new Friends(this); this.#events();
-    this.#level(); this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.draw(); done(); this.scr.show('menu'); this.scr.invited(); document.body.classList.add('ready');
+    this.#level(); this.resize(); const done = prewarm(this.scene, this.low); r.setRenderTarget(this.post.on ? this.post.main : null); r.compile(this.scene, this.camera); r.setRenderTarget(null); this.#warm(); done(); this.scr.show('menu'); this.scr.invited(); document.body.classList.add('ready');
     let last = performance.now(); r.setAnimationLoop((now) => { if (this.low && now - last < 10) return;        // 120 Hz ekranda har ikkinchi kadr: batareya va qizish
       const dt = Math.min(0.05, (now - last) / 1000); this.#quality((now - last) / 1000); this.meter.tick(now); last = now; this.frame(dt); });
+  }
+  /** Yashirin turgan effekt va narsalarni ham bir marta chizadi: aks holda videokarta ularni birinchi otishma paytida tayyorlab, o'yin bir lahza qotadi */
+  #warm() {
+    const L = []; this.scene.traverse((o) => { if (o.isLight) return; L.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    try { this.draw(); } finally { for (const [o, v, c] of L) { o.visible = v; o.frustumCulled = c; } }
   }
   #pickupModels() {
     const glow = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) }), dark = this.world.mats.dark, br = this.world.mats.bronze, G = glow([0.3, 2.2, 0.8]), B = glow([0.3, 1.2, 2.6]);
@@ -79,7 +84,7 @@ class Game {
   open(lv) { if (this.opening) return; this.audio.init(); this.#veil(lv, () => this.start('level', lv)); }
   #veil(lv, f) {
     if (!lv || this.world.map.id === 'level:' + lv.id) { f(); return; } const b = document.getElementById('load'); b.lastElementChild.textContent = lv.name; b.hidden = false; this.opening = true;
-    setTimeout(() => { this.opening = false; try { f(); if (this.state === 'play') this.frame(1 / 60); } finally { b.hidden = true; } }, 60);        // birinchi kadr eng og'iri, u ham yozuv ostida chiziladi
+    setTimeout(() => { this.opening = false; try { f(); if (this.state === 'play') { this.#warm(); this.frame(1 / 60); } } finally { b.hidden = true; } }, 60);        // birinchi kadr eng og'iri, u ham yozuv ostida chiziladi
   }
   /** Onlayn o'yin (sheriklar yoki jang) hammada birga ochiladi */
   startCoop() { if (!this.opening) this.#veil(this.net.level, () => { if (this.net.room?.started && !this.net.on) this.#coop(); }); }
@@ -149,15 +154,17 @@ class Game {
   /** Tanlangan sifat darajasi. Avto rejimda aniqlik avvalgi safar topilgan qiymatdan boshlanadi */
   #level() {
     const n = this.settings.quality, q = levelOf(n, this.low); this.auto = !['low', 'mid', 'high'].includes(n); this.half = !!q.half; applyLevel(this, q);
-    this.pr = Math.min(devicePixelRatio, q.pr, this.auto && this.low ? store.get('pr', 1.25) + 0.2 : 9); if (!this.low && n === 'low') this.pr = Math.min(devicePixelRatio, 1) * q.pr; this.slowT = 0; this.fps = 60; this.qLock = false; this.qFps = 0;
+    this.pr = Math.min(devicePixelRatio, q.pr, this.auto && this.low ? store.get('pr', 1.25) + 0.2 : 9); if (!this.low && n === 'low') this.pr = Math.min(devicePixelRatio, 1) * q.pr; this.slowT = 0; this.fps = 60; this.qLock = false; this.qFps = 0; this.eased = !this.low || !this.auto;
   }
   /** FPS pasaysa tasvir aniqligini kamaytiradi; foyda bermasa (ekran chastotasi past) qaytarib qo'yadi */
   #quality(dt) {
-    if (!this.auto || dt > 0.25 || document.hidden || this.qLock) return;
+    if (!this.auto || dt > 0.25 || document.hidden || (this.qLock && this.eased)) return;
     this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.04;
     this.slowT = this.fps < 48 ? this.slowT + dt : Math.max(0, this.slowT - dt);
     if (this.slowT < 2.5) return;
     this.slowT = 0;
+    if (!this.eased && this.enemies.length > 3) { this.eased = true; lighten(this); return; }
+    if (this.qLock) return;
     if (this.qFps && this.fps < this.qFps * 1.08) { this.pr = this.qPr; this.qLock = true; this.resize(); return; }
     if (this.pr <= 0.65) { this.qLock = true; return; }
     this.qFps = this.fps; this.qPr = this.pr; this.pr = Math.max(0.65, this.pr - 0.2); this.resize(); if (this.low) store.set('pr', this.pr);
