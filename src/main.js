@@ -84,8 +84,9 @@ class Game {
   /** Levelni ekrandan ochish. Tunel qurilguncha telefon qotib turadi, shuning uchun avval yozuv chiqadi, keyin quriladi */
   open(lv) { if (this.opening) return; this.audio.init(); this.#veil(lv, () => this.start('level', lv)); }
   #veil(lv, f) {
-    if (!lv || this.world.map.id === 'level:' + lv.id) { f(); return; } const b = document.getElementById('load'); b.lastElementChild.textContent = lv.name; b.hidden = false; this.opening = true;
-    setTimeout(() => { this.opening = false; try { f(); if (this.state === 'play') { this.#warm(); this.frame(1 / 60); } } finally { b.hidden = true; } }, 60);        // birinchi kadr eng og'iri, u ham yozuv ostida chiziladi
+    if (!lv || this.world.map.id === 'level:' + lv.id) { f(); return; } const b = document.getElementById('load'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); b.lastElementChild.textContent = lv.name; b.hidden = false; this.opening = true;
+    // Telefonda shu bosishning o'zi to'liq ekranni ochib, ekranni yotqizadi. Avval shu tugaydi: qurilish paytida brauzer ekranni aylantira olmaydi
+    wait(0).then(() => Promise.race([this.wide, wait(1500)])).then(() => setTimeout(() => { this.opening = false; try { f(); if (this.state === 'play') { this.#warm(); this.frame(1 / 60); } } finally { b.hidden = true; } }, 60));        // birinchi kadr eng og'iri, u ham yozuv ostida chiziladi
   }
   /** Onlayn o'yin (sheriklar yoki jang) hammada birga ochiladi */
   startCoop() { if (!this.opening) this.#veil(this.net.level, () => { if (this.net.room?.started && !this.net.on) this.#coop(); }); }
@@ -135,7 +136,7 @@ class Game {
 
   #events() {
     const el = this.renderer.domElement, I = this.inp; addEventListener('resize', () => this.resize());
-    document.addEventListener('click', (e) => { if (this.touch.on && !e.target.closest?.('#full, #coop input')) this.full(); });
+    document.addEventListener('click', (e) => { if (this.touch.on && !e.target.closest?.('#full, #coop input')) this.wide = this.full(); });
     document.addEventListener('pointerlockerror', () => this.#hint());
     document.addEventListener('pointerlockchange', () => { this.#hint(); if (!document.pointerLockElement && this.state === 'play') this.pause(); });
     document.addEventListener('mousemove', (e) => { if (this.state !== 'play' || this.touch.on) return; I.dx += clamp(e.movementX, -250, 250); I.dy += clamp(e.movementY, -250, 250); });

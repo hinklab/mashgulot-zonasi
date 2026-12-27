@@ -19,7 +19,11 @@ export const STEPS = [
  * Birinchi robot yengilguncha robotlar zarar yetkazmaydi. Faqat yakka o'yinda va 1-levelni hali o'tmagan odamga chiqadi.
  */
 export class Lesson {
-  static need(g, level) { return g.levelNo === 1 && !g.net.on && !g.prog.done(level) && !g.store.get('lesson', false); }
+  static need(g, level) { return g.levelNo === 1 && !g.net.on && !g.prog.done(level) && !Lesson.#seen(g); }
+  /** Yangi o'yinchi: birorta level o'tmagan, zavodda natijasi yo'q va o'rgatishni tugatmagan. "O'ynash" uni levellar oynasisiz to'g'ri 1-levelga kiritadi */
+  static fresh(g) { return !g.prog.free && !g.prog.total && !g.best && !Lesson.#seen(g); }
+  /** Brauzer xotirasi yopiq bo'lsa ham, sahifa yopilguncha ikkinchi marta o'rgatilmaydi */
+  static #seen(g) { return !!g.taught || !!g.store.get('lesson', false); }
   constructor(g) { this.g = g; this.left = STEPS.map((s) => ({ s, t: 0 })); this.now = null; this.ok = 0; this.walk = this.turn = 0; this.x = null; }
   /** Robotlar hali kutib tursinmi */
   get hold() { return this.left.some((q) => q.s.hold); }
@@ -35,6 +39,6 @@ export class Lesson {
     if (!this.left.length) this.finish();
   }
   /** Hammasi ko'rsatildi: qaytib chiqmaydi */
-  finish() { this.over = true; this.g.store.set('lesson', true); this.g.ui.lesson(null); }
+  finish() { this.over = this.g.taught = true; this.g.store.set('lesson', true); this.g.ui.lesson(null); }
   dispose() { this.g.ui.lesson(null); }
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Lesson, STEPS } from './src/lesson.js';
 
 function make() {
-  const mem = {}, g = { levelNo: 1, kills: 0, enemies: [], net: { on: false }, prog: { done: () => false }, store: { get: (k, d) => mem[k] ?? d, set: (k, v) => (mem[k] = v) }, audio: { ready() {} }, shown: null, ui: { toastT: 0, lesson: (s, ok) => (g.shown = s && (ok ? 'ok' : s.id)) },
+  const mem = {}, g = { levelNo: 1, kills: 0, enemies: [], net: { on: false }, prog: { done: () => false, total: 0, free: false }, best: 0, store: { get: (k, d) => mem[k] ?? d, set: (k, v) => (mem[k] = v) }, audio: { ready() {} }, shown: null, ui: { toastT: 0, lesson: (s, ok) => (g.shown = s && (ok ? 'ok' : s.id)) },
     player: { pos: { x: 0, z: 0 }, vel: { y: 0 }, yaw: 0, dead: false, vault: null, invuln: 0, rollT: -1, slideT: -1, reloadT: -1, mag: 30, magSize: 30, spare: 90 } };
   const L = new Lesson(g), run = (sec, f) => { for (let t = 0; t < sec && !L.over; t += 0.05) { f?.(); g.player.invuln = Math.max(0, g.player.invuln - 0.05); L.update(0.05); } }; return { g, L, P: g.player, run };
 }
@@ -22,5 +22,12 @@ test('o\u2018zi bilib qilgan harakat so\u2018ralmaydi', () => { const o = make()
 test('hech narsa qilmagan odam ham abadiy kutib qolmaydi', () => { const o = make(); o.run(40); assert.ok(!o.L.hold); });
 test('faqat yakka o\u2018yinda va 1-levelni o\u2018tmaganlarga', () => {
   const { g } = make(); assert.ok(Lesson.need(g, {})); assert.ok(!Lesson.need({ ...g, levelNo: 2 }, {})); assert.ok(!Lesson.need({ ...g, net: { on: true } }, {})); assert.ok(!Lesson.need({ ...g, prog: { done: () => true } }, {}));
+});
+test('faqat yangi o\u2018yinchi levellar oynasisiz to\u2018g\u2018ri jangga tushadi', () => {
+  const { g } = make(); assert.ok(Lesson.fresh(g)); const no = (o) => assert.ok(!Lesson.fresh({ ...g, ...o }), JSON.stringify(o));
+  no({ prog: { total: 1 } }); no({ prog: { total: 0, free: true } }); no({ best: 500 }); no({ store: { get: (k, d) => (k === 'lesson' ? true : d) } });
+});
+test('xotira yopiq bo\u2018lsa ham bir sahifada ikki marta o\u2018rgatilmaydi', () => {
+  const { g } = make(); g.store = { get: (k, d) => d, set: () => false }; assert.ok(Lesson.need(g, {}) && Lesson.fresh(g)); new Lesson(g).finish(); assert.ok(!Lesson.need(g, {}) && !Lesson.fresh(g));
 });
 test('har qadamda matn va tugma bor', () => { for (const s of STEPS) assert.ok(s.text && s.keys.length && (s.btn || s.touch), s.id); });

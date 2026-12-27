@@ -27,7 +27,7 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |
 | src/gyro.js | Giroskop: telefonni burib nishonga olish |
-| src/lesson.js | 1-level boshidagi o'rgatish qadamlari |
+| src/lesson.js | 1-level boshidagi o'rgatish qadamlari. Yangi o'yinchini (`Lesson.fresh`) "O'ynash" levellar oynasisiz to'g'ri shu levelga kiritadi |
 | src/ui.js | Jang paytidagi ko'rsatkichlar |
 | src/screens.js | Menyu, sozlamalar, pauza, kuchaytirish, natija |
 | src/quality.js | Grafika darajalari va FPS ko'rsatkichi |

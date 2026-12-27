@@ -3,6 +3,7 @@ import { COLORS, FOE, ally } from './mate.js';
 import { WINS } from './duel.js';
 import { WEAPONS } from './weapons.js';
 import { SOON, levelTitle } from './levels.js';
+import { Lesson } from './lesson.js';
 const $ = (id) => document.getElementById(id);
 const num = (n) => Math.round(n).toLocaleString(LOCALE);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
@@ -30,7 +31,7 @@ export class Screens {
   constructor(g) {
     this.g = g; this.name = ''; this.safeT = 0; this.back = null;
     const on = (id, f) => { $(id).onclick = f; };
-    on('play', () => this.levels()); on('lvBack', () => this.show('menu', $('play'))); on('lvPick', () => g.claim(() => this.levels())); on('next', () => (g.prog.owed ? g.claim((u) => { this.#after(u); this.show('end'); }) : g.net.room ? g.net.next(this.#nextLv()) : g.open(this.#nextLv()))); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.again(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => { const c = g.camp && !g.net.room; g.toMenu(); if (c) this.levels(); });
+    on('play', () => this.play()); on('lvBack', () => this.show('menu', $('play'))); on('lvPick', () => g.claim(() => this.levels())); on('next', () => (g.prog.owed ? g.claim((u) => { this.#after(u); this.show('end'); }) : g.net.room ? g.net.next(this.#nextLv()) : g.open(this.#nextLv()))); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.again(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => { const c = g.camp && !g.net.room; g.toMenu(); if (c) this.levels(); });
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('layB', () => { $('turnB').textContent = tr('Orqaga'); g.touch.pad.open(); this.show('layout'); }); on('layOk', () => this.arranged()); on('cno', () => this.close());
     on('restart', () => (g.range ? g.start('range') : this.confirm(tr('Qaytadan boshlaysizmi?'), tr('Qaytadan boshlash'), () => g.again()))); on('quit', () => (g.range ? g.toMenu() : g.net.on ? this.confirm(g.duel ? tr('Jangdan chiqasizmi?') : tr('Xonadan chiqasizmi?'), tr('Chiqish'), () => g.toMenu(), g.duel ? (g.duel.alive[0] > 1 || g.duel.big ? tr('Jamoangiz jangni sizsiz davom ettiradi.') : tr('Chiqsangiz, raqib g\u2018olib bo\u2018ladi.')) : tr('Sheriklaringiz jangni sizsiz davom ettiradi.')) : this.confirm(tr('Bosh menyuga chiqasizmi?'), tr('Jangni tark etish'), () => g.toMenu())));
     on('sreset', () => { g.resetSettings(); this.#sync(); }); on('full', () => { const out = !!document.fullscreenElement; g.setSetting('full', !out); if (out) document.exitFullscreen(); else g.full(); });
@@ -152,6 +153,8 @@ export class Screens {
 
   #best() { const p = this.g.prog, b = this.g.best; $('best').textContent = [p.total ? tr`Yulduzlar: ${p.total}/${p.all.length * 3}` : '', b ? tr`Zavod rekordi: ${num(b)} ochko` : ''].filter(Boolean).join(' \u2022 ') || tr('Birinchi level sizni kutmoqda.'); }
   // ---------- levellar ----------
+  /** Yangi o'yinchi bir bosishda jangga tushadi, qolganlar level tanlaydi */
+  play() { const g = this.g; g.prog.load(); if (!Lesson.fresh(g)) { this.levels(); return; } g.gyro.ask(); g.open(g.prog.current); }
   levels() {
     const g = this.g, p = g.prog.load(), i = g.bestInfo, now = p.current; this.back = null; $('lvN').textContent = tr`${p.total}/${p.all.length * 3} yulduz`;
     const cell = (cls, top, name, sub, label, f) => { const b = el('button', 'lv ' + cls), t = el('span', 'lvt'); t.append(...top); b.append(t, el('strong', '', name), el('small', '', sub)); b.setAttribute('aria-label', label); if (f) b.onclick = () => { g.gyro.ask(); f(); }; else b.disabled = true; return b; };
