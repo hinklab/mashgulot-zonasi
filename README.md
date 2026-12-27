@@ -48,6 +48,10 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 
 O'zbekcha, inglizcha va ruscha. Matn kodda o'zbekcha yoziladi: `tr('Pauza')` yoki tr bilan boshlangan shablon, tarjimasi `src/lang.js` ga qo'shiladi. `node --test i18n.test.js` tarjimasiz qolgan matnni topadi. Til birinchi kirishda o'zi tanlanadi, bosh menyuda almashtiriladi. Kerakli tilda ochiladigan havola: `?lang=en`, `?lang=ru`, `?lang=uz`.
 
+## Havola ko'rinishi
+
+Telegram va boshqa joylarda havola ostida rasm (`public/share.jpg`, 1200x630) va tavsif chiqadi, ular `index.html` boshidagi `og:` teglarida. Boshqa tildagi tavsif uchun alohida manzil bor: `/en/` va `/ru/` (`public/en`, `public/ru`), ular o'yinni shu tilda ochadi. Manzil o'zgarsa, uchala faylda ham almashtiriladi.
+
 ## Onlayn server
 
 Sinash: `server` papkasida `npm install` va `npm run dev` (8787-port), alohida oynada o'yinning `npm run dev`i. Server tekshiruvi: `npm test`, joylangani uchun `npm test -- wss://mashgulot.ipage-uz.workers.dev`.
