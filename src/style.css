@@ -139,3 +139,6 @@ html, body { overscroll-behavior: none; } body { -webkit-user-select: none; -web
 #langs abbr { display: none; }
 @media (max-width: 900px) { #langs { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); } #langs span { display: none; } #langs abbr { display: inline; } #langs button { min-width: 46px; padding: 0 8px; } }
 @media (max-width: 560px) and (orientation: portrait) { #menu .panel { padding-top: 72px; } }
+#lesson { position: absolute; top: 21%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 40px); padding: 10px 18px; border-radius: 8px; background: rgba(9, 13, 26, .78); border: 1px solid var(--bronze); font-size: 22px; opacity: 0; transition: opacity .2s; } #lesson.on { opacity: 1; } #lesson kbd { font-size: 19px; padding: 4px 11px; margin: 0; } #lesson span { margin-left: 6px; } #lesson.ok { border-color: #6dffac; color: #6dffac; }
+.touch #lesson { top: max(21%, calc(100px + var(--st))); font-size: 17px; padding: 7px 14px; } .touch #lesson span { margin: 0; }
+:is(.tb, #stick).teach { opacity: 1; border-color: #ffc04a; animation: teach .8s ease-in-out infinite alternate; } @keyframes teach { from { box-shadow: 0 0 0 0 rgba(255, 192, 74, .7); } to { box-shadow: 0 0 0 11px rgba(255, 192, 74, .12); } }

@@ -529,6 +529,17 @@ export const WORDS = [
   ['{0} soniya kutamiz', 'Waiting {0} {0|second|seconds}', 'Ждём {0} {0|секунду|секунды|секунд}'],
   ['RAQIB QAYTDI', 'OPPONENT IS BACK', 'СОПЕРНИК ВЕРНУЛСЯ'],
 
+  // ---------- 1-leveldagi o'rgatish ----------
+  ['Yuring', 'Move around', 'Двигайтесь'],
+  ['Chap tomonda barmog\'ingizni suring', 'Drag on the left side to move', 'Ведите пальцем слева, чтобы идти'],
+  ['Atrofga qarang', 'Look around', 'Осмотритесь'],
+  ['O\'ng tomonda barmog\'ingizni suring', 'Drag on the right side to look', 'Ведите пальцем справа, чтобы осмотреться'],
+  ['Sakrang', 'Jump', 'Прыгните'],
+  ['Robotni otib tushiring', 'Shoot the robot', 'Подстрелите робота'],
+  ['Robot yaqin, dumalab qoching', 'Robot close, roll away', 'Робот рядом, уйдите перекатом'],
+  ['O\'q kam, qayta o\'qlang', 'Low ammo, reload', 'Мало патронов, перезарядите'],
+  ['Sichqoncha', 'Mouse', 'Мышь'],
+
   // ---------- xaritadagi yozuvlar ----------
   ['XAVF', 'DANGER', 'ОПАСНО'],
   ['REAKTOR', 'REACTOR', 'РЕАКТОР'],

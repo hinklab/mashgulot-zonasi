@@ -2,6 +2,7 @@ import { tr } from './i18n.js';
 import { Train } from './train.js';
 import { Enemy } from './enemies.js';
 import { clock } from './screens.js';
+import { Lesson } from './lesson.js';
 import { rand, clamp, damp, V } from './util.js';
 
 const PHASE = ['ready', 'fight', 'clear', 'exit', 'done', 'fall'], NEAR = 2.2, GEN = 1.4, LAG = 10;        // GEN - generatorni yoqish uchun yonida turiladigan vaqt, LAG - ortda qolgan sherik necha soniya kutiladi
@@ -12,7 +13,7 @@ const PHASE = ['ready', 'fight', 'clear', 'exit', 'done', 'fall'], NEAR = 2.2, G
  * Har kim faqat o'z o'yinchisini suradi: qayta turish, bo'lim boshiga o'tish va poyezd zarbasi o'z qurilmasida bo'ladi.
  */
 export class Campaign {
-  constructor(g, level) { Object.assign(this, { g, level, part: 0, phase: 'ready', t: 0, group: 0, falls: 0, gap: 0, dark: false, power: level.parts.map((p) => !p.gen), crank: 0, lag: 0, tries: 0 }); this.map = g.world.map; this.train = level.rules?.includes('train') ? new Train(g, this) : null; for (const q of this.map.tunnel.gens) if (q) q.on = false; this.map.onLamp = () => g.audio.lamp(); this.map.onShut = (q) => { g.audio.gate(q); if (Math.abs(q.z - g.player.pos.z) < 14) g.fx.addShake(0.3); }; this.#enter(0, true); }
+  constructor(g, level) { Object.assign(this, { g, level, part: 0, phase: 'ready', t: 0, group: 0, falls: 0, gap: 0, dark: false, power: level.parts.map((p) => !p.gen), crank: 0, lag: 0, tries: 0 }); this.map = g.world.map; this.train = level.rules?.includes('train') ? new Train(g, this) : null; for (const q of this.map.tunnel.gens) if (q) q.on = false; this.map.onLamp = () => g.audio.lamp(); this.map.onShut = (q) => { g.audio.gate(q); if (Math.abs(q.z - g.player.pos.z) < 14) g.fx.addShake(0.3); }; this.lesson = Lesson.need(g, level) ? new Lesson(g) : null; this.#enter(0, true); }
   get parts() { return this.level.parts; } get last() { return this.part === this.parts.length - 1; }
   /** Shu bo'limning robotlar kelayotgan darvozasi */
   get front() { return this.map.Z[this.part + 1]; }
@@ -47,8 +48,8 @@ export class Campaign {
   #items(clear, p = this.part) { const g = this.g; if (clear) g.dropPickups(); if (this.laid === undefined || clear) this.laid = p - 1; if (this.laid >= p) return; this.laid = p; (this.map.items[p] || []).forEach(([x, z, k], i) => g.addPickup(x, z, k, false, -(p * 20 + i + 1))); }        // raqami hamma qurilmada bir xil, robotdan tushganlarnikidan ajralib turadi
 
   update(dt) {
-    const g = this.g, m = this.map, P = g.player; m.yaw = P.yaw; this.train?.update(dt); if (this.phase === 'fall') { this.#fall(dt); return; } if (g.slow < 1) g.slow = Math.min(1, damp(g.slow, 1.02, 1.1, dt)); if (!g.auth || g.ended) return; this.t -= dt; const A = g.net.team().filter((p) => !p.dead); this.#crank(dt, A);
-    if (this.phase === 'ready') { if (!this.part && !this.falls && g.playT < 9 && g.net.loading) this.t = Math.max(this.t, 1); if (this.t <= 0) { this.phase = 'fight'; this.gap = 0; if (!this.part) g.audio.wave(); } }
+    const g = this.g, m = this.map, P = g.player; m.yaw = P.yaw; this.train?.update(dt); if (this.lesson && !this.lesson.over) this.lesson.update(dt); if (this.phase === 'fall') { this.#fall(dt); return; } if (g.slow < 1) g.slow = Math.min(1, damp(g.slow, 1.02, 1.1, dt)); if (!g.auth || g.ended) return; this.t -= dt; const A = g.net.team().filter((p) => !p.dead); this.#crank(dt, A);
+    if (this.phase === 'ready') { if (!this.part && !this.falls && g.playT < 9 && g.net.loading) this.t = Math.max(this.t, 1); if (this.lesson?.hold) { this.t = Math.max(this.t, 0.4); if (!this.falls) g.playT = 0; } if (this.t <= 0) { this.phase = 'fight'; this.gap = 0; if (!this.part) g.audio.wave(); } }
     else if (this.phase === 'fight') {
       const L = this.parts[this.part].waves;
       if (g.queue.length) { if (!this.train?.on && g.enemies.length < 8 + this.more * 2 && (this.gap -= dt) <= 0) { this.spawn(g.queue.shift()); this.gap = rand(0.3, 0.8) / (1 + this.more * 0.5); } }
@@ -97,7 +98,7 @@ export class Campaign {
     const g = this.g; g.sweep(); g.world.resetBarrels(); Object.assign(g, this.save, { tally: [...this.save.tally], combo: 0, slow: 1 }); this.#enter(this.part, true); this.#shade(false);
   }
   #shade(on) { if (this.dark !== on) { this.dark = on; document.body.classList.toggle('dark', on); } }
-  dispose() { this.#shade(false); this.train?.dispose(); this.g.world.hold = null; this.map.onLamp = this.map.onShut = null; }
+  dispose() { this.lesson?.dispose(); this.#shade(false); this.train?.dispose(); this.g.world.hold = null; this.map.onLamp = this.map.onShut = null; }
 
   /** Ekrandagi yo'l-yo'riq */
   get hint() { if (this.train?.phase === 'warn') return this.train.danger(this.g.player.pos) ? tr('Relsdan chiqing!') : tr('Poyezd kelyapti'); const P = this.g.player.pos, z = P.z - this.front, q = this.phase === 'fight' ? this.gen : null; if (q) return this.crank > 0.05 ? tr`Yonmoqda: ${Math.round((this.crank / GEN) * 100)}%` : tr`Generator: ${Math.max(1, Math.round(Math.hypot(P.x - q.x, P.z - q.z)))} m`; if (this.lag) return P.z < this.front - NEAR ? tr`Sheriklar kutilmoqda: ${Math.ceil(this.lag)}` : tr`Shoshiling, ${Math.ceil(this.lag)} soniya qoldi: ${Math.round(z)} m`; return this.phase === 'clear' || this.phase === 'exit' ? (z > 4 ? tr`${this.last ? tr('Chiqish') : tr('Oldinga')}: ${Math.round(z)} m` : '') : (this.phase === 'fight' || this.phase === 'ready') && z < 2.4 ? tr('Avval hamma robotni yenging') : ''; }

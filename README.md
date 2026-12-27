@@ -27,6 +27,7 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/main.js | O'yin jarayoni (to'lqinlar: `WAVES`) |
 | src/touch.js | Telefon boshqaruvi: joystik, kamera, tugmalar |
 | src/gyro.js | Giroskop: telefonni burib nishonga olish |
+| src/lesson.js | 1-level boshidagi o'rgatish qadamlari |
 | src/ui.js | Jang paytidagi ko'rsatkichlar |
 | src/screens.js | Menyu, sozlamalar, pauza, kuchaytirish, natija |
 | src/quality.js | Grafika darajalari va FPS ko'rsatkichi |
@@ -41,7 +42,7 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/i18n.js, lang.js | Tilni tanlash va tarjimalar |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
 | sim.js, simnet.js, shots.js | Sinov boti, bitta sahifada bir nechta onlayn o'yinchi, ko'rinishlarni rasmga yig'ish (yig'maga kirmaydi) |
-| levels.test.js, progress.test.js | Level ma'lumoti va yutuqlar testi: `node --test` |
+| levels.test.js, progress.test.js, lesson.test.js | Level ma'lumoti, yutuqlar va o'rgatish testi: `node --test` |
 
 ## Tillar
 

@@ -59,6 +59,14 @@ export class UI {
   }
   damage(angle, dmg) { this.vig = clamp((this.vig || 0) + 0.2 + dmg / 60, 0, 1); this.hpShow = 2.5; this.float('\u2212' + Math.round(dmg), 'dmg'); this.pop('hpBox', [0, -4, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 320); this.pop('hpN', [{ transform: 'scale(1.35)', color: '#ff5438' }, { transform: 'scale(1)' }], 420); if (angle === null) return; const d = document.createElement('i'); d.style.transform = `rotate(${angle}rad)`; $('dirs').append(d); setTimeout(() => d.remove(), 900); }
   toast(a, b = '') { $('toast').innerHTML = ''; const h = document.createElement('b'), s = document.createElement('span'); h.textContent = a; s.textContent = b; $('toast').append(h, s); $('toast').classList.add('on'); this.toastT = 2.6; }
+  /** O'rgatish qadami: klaviaturada tugma belgisi, telefonda tugmaning o'zi yonadi. s - lesson.js dagi qadam yoki null */
+  lesson(s, ok = false) {
+    const t = this.g.touch.on; this.set('lesson', s ? s.id + t + ok : '', (e) => {
+      document.querySelectorAll('.teach').forEach((b) => b.classList.remove('teach')); e.className = s ? (ok ? 'on ok' : 'on') : ''; if (!s) return;
+      const b = document.createElement('span'); b.textContent = (t && s.touch) || s.text; const K = ok ? ['\u2713'] : t ? [] : s.keys; e.replaceChildren(...K.map((k) => { const x = document.createElement('kbd'); x.textContent = k; return x; }), b);
+      if (t && !ok && s.btn) $(s.btn).classList.add('teach');
+    });
+  }
   feed(txt) { const d = document.createElement('div'); d.textContent = txt; $('feed').prepend(d); while ($('feed').children.length > 4) $('feed').lastChild.remove(); setTimeout(() => d.remove(), 2200); }
 
   update(dt) {
