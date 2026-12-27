@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import './style.css';
 import { World } from './world.js';
@@ -25,7 +26,7 @@ import { WEAPONS, UPGRADES, advise } from './weapons.js';
 import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util.js';
 
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
-const NAMES = { runner: 'Yuguruvchi robot', shooter: 'Otuvchi robot', drone: 'Dron', boss: 'BOSS', guard: 'Qalqonli robot', bomber: 'Portlovchi robot' };
+const NAMES = { runner: tr('Yuguruvchi robot'), shooter: tr('Otuvchi robot'), drone: tr('Dron'), boss: tr('BOSS'), guard: tr('Qalqonli robot'), bomber: tr('Portlovchi robot') };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('shoxli-ovchi:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('shoxli-ovchi:' + k, JSON.stringify(v)); return true; } catch { return false; /* xotira yopiq bo'lsa ham o'yin ishlaydi */ } } };
 const DEFAULTS = { quality: 'auto', fps: false, sens: 1, gyro: GYRO_MODE, gsens: 1.5, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 const SRC = ['enemy', 'boom', 'player', 'barrel'], COL = ['fire', 'blue'];
@@ -76,7 +77,7 @@ class Game {
   /** mode: 'game' - to'lqinlar, 'range' - shug'ullanish zonasi (faqat nishonlar), 'level' - tunel, level - LEVELS dagi yozuv */
   start(mode = 'game', level = LEVELS[0]) {
     this.net.leave(); this.duel = null; document.body.classList.remove('coop'); this.audio.init(); this.mode = mode; const lv = mode === 'level' ? level : null; this.setMap(lv ? 'level:' + lv.id : 'yard', lv && buildTunnel(lv)); this.#reset(); this.#clearInput(); this.state = 'play'; document.body.classList.toggle('range', mode === 'range'); this.scr.show('play');
-    if (lv) this.#enterLevel(lv); else if (mode === 'range') { this.range = new Range(this); this.player.owned = WEAPONS.length; this.ui.toast('SHUG\u2018ULLANISH', 'Nishonlarni sindiring, 30 soniyada qaytadi'); } else this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock();
+    if (lv) this.#enterLevel(lv); else if (mode === 'range') { this.range = new Range(this); this.player.owned = WEAPONS.length; this.ui.toast(tr('SHUG\u2018ULLANISH'), tr('Nishonlarni sindiring, 30 soniyada qaytadi')); } else this.ui.toast(tr('TAYYORLANING'), tr('Birinchi to\u2018lqin yaqinlashmoqda')); this.lock();
   }
   /** Sheriklar bilan o'ynalganda kuchi yetmagan odamga yetishmagani vaqtincha qo'shiladi */
   #enterLevel(lv) { const p = this.prog.load(); this.level = lv; this.levelNo = LEVELS.indexOf(lv) + 1; this.between = false; this.ups = p.give(this.player, this.net.on ? p.loan(lv) : null); this.camp = new Campaign(this, lv); }
@@ -89,7 +90,7 @@ class Game {
   /** Onlayn o'yin (sheriklar yoki jang) hammada birga ochiladi */
   startCoop() { if (!this.opening) this.#veil(this.net.level, () => { if (this.net.room?.started && !this.net.on) this.#coop(); }); }
   #coop() {
-    const lv = this.net.level; this.setMap(lv ? 'level:' + lv.id : 'yard', lv && buildTunnel(lv)); this.audio.init(); this.duel = this.net.duel ? new Duel(this) : null; this.mode = this.duel ? 'duel' : lv ? 'level' : 'game'; this.net.begin(); this.#reset(); this.duel?.place(this.player); this.#clearInput(); this.state = 'play'; document.body.classList.remove('range'); document.body.classList.add('coop'); this.scr.back = null; this.scr.show('play'); if (lv) this.#enterLevel(lv); else this.duel ? this.ui.toast('TAYYORLANING', this.duel.big ? 'Jamoangiz yoningizda, raqib qarshi tomonda' : `Raqib: ${this.duel.rivals[0]}`) : this.ui.toast('TAYYORLANING', 'Birinchi to\u2018lqin yaqinlashmoqda'); this.lock(); if (document.hidden) this.net.away(true);
+    const lv = this.net.level; this.setMap(lv ? 'level:' + lv.id : 'yard', lv && buildTunnel(lv)); this.audio.init(); this.duel = this.net.duel ? new Duel(this) : null; this.mode = this.duel ? 'duel' : lv ? 'level' : 'game'; this.net.begin(); this.#reset(); this.duel?.place(this.player); this.#clearInput(); this.state = 'play'; document.body.classList.remove('range'); document.body.classList.add('coop'); this.scr.back = null; this.scr.show('play'); if (lv) this.#enterLevel(lv); else this.duel ? this.ui.toast(tr('TAYYORLANING'), this.duel.big ? tr('Jamoangiz yoningizda, raqib qarshi tomonda') : tr`Raqib: ${this.duel.rivals[0]}`) : this.ui.toast(tr('TAYYORLANING'), tr('Birinchi to\u2018lqin yaqinlashmoqda')); this.lock(); if (document.hidden) this.net.away(true);
   }
   /** Jang: yangi raund. Xarita va o'yinchi tiklanadi, vaqt va aniqlik davom etadi */
   newRound() { const P = this.player, { playT } = this, { shotsFired, shotsHit } = P; this.#reset(); Object.assign(P, { shotsFired, shotsHit }); this.playT = playT; this.duel.place(P); }
@@ -107,8 +108,8 @@ class Game {
   toLobby() { this.setMap(); this.net.stop(); this.duel = null; this.mode = 'game'; document.body.classList.remove('coop'); this.#reset(); this.state = 'menu'; this.unlock(); this.scr.back = null; this.scr.show('coop'); this.scr.lobby(); this.net.back(); }
   /** Level o'tilgani uchun bitta doimiy kuchaytirish tanlanadi, keyin done chaqiriladi */
   claim(done) {
-    const P = this.player, c = this.camp, run = c ? { falls: c.falls, shotsHit: P.shotsHit, shotsCrit: P.shotsCrit } : {}, text = 'U hamma levellarda doim sizda qoladi.';
-    this.scr.upgrades(this.prog.load().choices(run), { title: 'Doimiy kuchaytirish tanlang', text, later: () => done(null) }, (u) => { if (this.prog.pick(u.id)) this.audio.pickup(); done(u); }); this.scr.show('upgrade');
+    const P = this.player, c = this.camp, run = c ? { falls: c.falls, shotsHit: P.shotsHit, shotsCrit: P.shotsCrit } : {}, text = tr('U hamma levellarda doim sizda qoladi.');
+    this.scr.upgrades(this.prog.load().choices(run), { title: tr('Doimiy kuchaytirish tanlang'), text, later: () => done(null) }, (u) => { if (this.prog.pick(u.id)) this.audio.pickup(); done(u); }); this.scr.show('upgrade');
   }
   /** Oxirgi o'yinni boshidan */
   again() { this.start(this.mode === 'level' || this.mode === 'range' ? this.mode : 'game', this.level); }
@@ -177,7 +178,7 @@ class Game {
     this.fx.setBullets(this.shots); this.fx.setMarks(this.strikes); this.world.update(dt, this.time, this.player.pos); this.audio.update(live && !this.ended, this.duel ? 0.6 : this.between || (this.camp && !this.enemies.length) ? 0.1 : clamp(0.35 + this.enemies.length * 0.08, 0, 1)); this.draw(); this.net.draw(this.camera);
   }
   /** Birinchi marta nishonga olganda giroskop borligini bir martagina aytadi */
-  #gyroTip() { if (this.tipped || this.ui.toastT > 0 || (this.tipped = store.get('gyroTip', false))) return; this.tipped = true; store.set('gyroTip', true); this.ui.toast('GIROSKOP', 'Telefonni burib mo\u2018ljalni to\u2018g\u2018rilang'); }
+  #gyroTip() { if (this.tipped || this.ui.toastT > 0 || (this.tipped = store.get('gyroTip', false))) return; this.tipped = true; store.set('gyroTip', true); this.ui.toast(tr('GIROSKOP'), tr('Telefonni burib mo\u2018ljalni to\u2018g\u2018rilang')); }
   draw() { if (this.blobs) this.#lite(); if (this.half && (this.odd = !this.odd)) this.renderer.shadowMap.needsUpdate = true; this.post.render(this.scene, this.camera); }
   /** Telefon: qahramonlar tagidagi soya dog'lari; soya xaritasi faqat bochka portlaganda yangilanadi */
   #lite() {
@@ -273,13 +274,13 @@ class Game {
     this.combo++; this.comboT = 4; const pts = Math.round(e.T.score * (1 + Math.min(this.combo - 1, 10) * 0.1) * (crit ? 1.25 : 1)); this.score += pts; this.net.tell('k', e.id, crit ? 1 : 0, dir.x, dir.z, push, by, pts); this.fell(e, crit, dir, push, by, pts);
   }
   /** Qalqonga otilyapti: birinchi marta nima qilish kerakligi aytiladi */
-  blocked(e) { if (this.shTip2 || this.ui.toastT > 0 || (this.blockN = (this.blockN || 0) + 1) < 5) return; this.shTip2 = true; this.ui.toast('QALQON', 'Yonidan o\u2018ting yoki nayza oting'); }
+  blocked(e) { if (this.shTip2 || this.ui.toastT > 0 || (this.blockN = (this.blockN || 0) + 1) < 5) return; this.shTip2 = true; this.ui.toast(tr('QALQON'), tr('Yonidan o\u2018ting yoki nayza oting')); }
   /** Robotni hech kim urmadi: o'zi portladi yoki poyezd urdi. Ochko berilmaydi */
   burst(e, dir = _d.set(0, 0, 1).clone(), push = 2) { if (e.dead) return; e.dead = true; this.net.tell('k', e.id, 0, dir.x, dir.z, push, -1, 0); this.fell(e, false, dir, push, -1, 0); }
   /** Robot yo'q qilindi: hamma qurilmada bir xil. by - kim urgani (-1 - hech kim) */
   fell(e, crit, dir, push, by, pts) {
     if (e.type === 'bomber') { const c = e.center(V()); if (by < 0 && e.act === 'fuse') this.explode(c, 3.6, 30, 'enemy', 'fire', this.net.slot, !this.auth); else this.booms.push({ p: c, t: 0.07, by: Math.max(0, by) }); }
-    const P = this.player, mine = by === this.net.slot; e.dead = true; this.kills++; if (by >= 0) this.tally[by]++; if (mine) { if (!this.auth) this.ui.hit(crit, true); this.audio.kill(); } if (mine && P.leech && !P.dead && P.hp < P.maxHp) { const h = Math.min(P.leech, P.maxHp - P.hp); P.hp += h; this.ui.float('+' + Math.ceil(h), 'heal'); } if (by >= 0) this.ui.feed(`${mine ? '' : this.net.name(by) + ': '}${NAMES[e.type]}${crit ? ' \u2022 aniq zarba' : ''}  +${pts}`);
+    const P = this.player, mine = by === this.net.slot; e.dead = true; this.kills++; if (by >= 0) this.tally[by]++; if (mine) { if (!this.auth) this.ui.hit(crit, true); this.audio.kill(); } if (mine && P.leech && !P.dead && P.hp < P.maxHp) { const h = Math.min(P.leech, P.maxHp - P.hp); P.hp += h; this.ui.float('+' + Math.ceil(h), 'heal'); } if (by >= 0) this.ui.feed(`${mine ? '' : this.net.name(by) + ': '}${NAMES[e.type]}${crit ? tr(' \u2022 aniq zarba') : ''}  +${pts}`);
     const c = e.center(); this.fx.explosion(c, e.type === 'boss' ? 6 : 1.5); this.fx.debris(c, e.type === 'boss' ? 40 : 5, 6, e.type === 'boss' ? 0.3 : 0.13); this.audio.explode(c, e.type === 'boss' ? 2 : 0.55); e.wreck(dir, 2.2 + Math.min(4, push * 0.6)); this.enemies.splice(this.enemies.indexOf(e), 1);
     if (mine && e.type !== 'boss' && Math.random() < P.boom) this.booms.push({ p: c.clone(), t: 0.12 });
     if (e.type === 'boss') { this.booms.length = 0; this.fx.addShake(1); this.slow = 0.35; this.queue.length = 0; this.shots.length = this.strikes.length = this.waves.length = 0; for (const o of [...this.enemies]) { o.dead = true; this.fx.explosion(o.center(), 1.5); o.wreck(_d.set(rand(-1, 1), 0, rand(-1, 1)), 3); } this.enemies.length = 0; if (this.camp) { this.player.invuln = 2.5; this.camp.bossDown(); return; } this.ended = 'win'; this.endT = 1.3; this.player.invuln = 99; return; }
@@ -288,13 +289,13 @@ class Game {
   /** Shug'ullanish: nishon sindi */
   #broke(e, dir) {
     const c = e.center(V()), [, pts, txt] = this.range.hit(e, dir); this.enemies.splice(this.enemies.indexOf(e), 1); this.kills++; this.combo++; this.comboT = 4; const n = Math.round(pts * (1 + Math.min(this.combo - 1, 10) * 0.1)); this.score += n;
-    this.ui.hit(pts === 100, true); this.audio.smash(c); if (pts === 100) this.audio.kill(); this.fx.burst(c, 10, 4, 'spark', { life: 0.35, size: 0.1 }); this.ui.feed(`${txt ? txt + '  ' : 'Nishon  '}+${n}`);
+    this.ui.hit(pts === 100, true); this.audio.smash(c); if (pts === 100) this.audio.kill(); this.fx.burst(c, 10, 4, 'spark', { life: 0.35, size: 0.1 }); this.ui.feed(`${txt ? txt + '  ' : tr('Nishon  ')}+${n}`);
   }
   #pickups(dt) {
     const P = this.player; for (let i = this.pickups.length - 1; i >= 0; i--) {
       const q = this.pickups[i]; q.t += dt; if (!q.on) { if (q.t > (q.kind === 'shield' ? 45 : 28)) { q.on = true; q.mesh.visible = true; } continue; }
       q.mesh.position.set(q.x, q.y + 0.75 + Math.sin(this.time * 2.4 + q.x) * 0.09, q.z); q.mesh.rotation.y = this.time * 1.6; if (q.temp && q.t > q.life - 4) q.mesh.visible = Math.sin(q.t * 16) > -0.3;
-      const want = q.kind === 'hp' ? P.hp < P.maxHp : q.kind === 'shield' ? P.shieldT <= 0 : P.reserve < 270; if (want && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 1.15 && Math.abs(P.pos.y - q.y) < 1.6) { if (q.kind === 'hp') { this.ui.healed(Math.round(Math.min(35, P.maxHp - P.hp))); P.hp = Math.min(P.maxHp, P.hp + 35); } else if (q.kind === 'shield') { P.shieldOn(); if (!this.shTip) { this.shTip = true; this.ui.toast('QALQON', `${P.shieldMax} soniya zarar tegmaydi`); } } else P.reserve = Math.min(270, P.reserve + 60); this.audio.pickup(); this.ui.feed(q.kind === 'hp' ? '+35 jon' : q.kind === 'shield' ? `Qalqon: ${P.shieldMax} soniya` : `+${Math.floor(60 / P.W.cost)} o\u2018q`); this.net.say('p', q.id); this.fx.burst(q.mesh.position, 14, 3, { hp: 'green', ammo: 'blue', shield: 'violet' }[q.kind], { life: 0.5, size: 0.12, grav: -2 }); q.on = false; q.t = 0; q.mesh.visible = false; }
+      const want = q.kind === 'hp' ? P.hp < P.maxHp : q.kind === 'shield' ? P.shieldT <= 0 : P.reserve < 270; if (want && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 1.15 && Math.abs(P.pos.y - q.y) < 1.6) { if (q.kind === 'hp') { this.ui.healed(Math.round(Math.min(35, P.maxHp - P.hp))); P.hp = Math.min(P.maxHp, P.hp + 35); } else if (q.kind === 'shield') { P.shieldOn(); if (!this.shTip) { this.shTip = true; this.ui.toast(tr('QALQON'), tr`${P.shieldMax} soniya zarar tegmaydi`); } } else P.reserve = Math.min(270, P.reserve + 60); this.audio.pickup(); this.ui.feed(q.kind === 'hp' ? tr('+35 jon') : q.kind === 'shield' ? tr`Qalqon: ${P.shieldMax} soniya` : tr`+${Math.floor(60 / P.W.cost)} o\u2018q`); this.net.say('p', q.id); this.fx.burst(q.mesh.position, 14, 3, { hp: 'green', ammo: 'blue', shield: 'violet' }[q.kind], { life: 0.5, size: 0.12, grav: -2 }); q.on = false; q.t = 0; q.mesh.visible = false; }
       if (q.temp && (!q.on || q.t > q.life)) { this.scene.remove(q.mesh); this.pickups.splice(i, 1); }
     }
   }
@@ -307,12 +308,12 @@ class Game {
     const e = new Enemy(this, type, g.x + g.dz * o, g.z + g.dx * o, type === 'boss' ? 1 + (L.length - 1) * 0.7 : (1 + (this.wave - 1) * 0.08) * (1 + (L.length - 1) * 0.12)); e.id = this.eid++; this.enemies.push(e); this.spawnFx(e); return e;
   }
   spawnFx(e) {
-    const type = e.type; if (this.camp) { if (type === 'boss') { this.audio.roar(e.pos); this.ui.toast('BOSS', 'Yadrosi va boshiga oting'); } return; }        // tunelda robot qorong'idan chiqib keladi
+    const type = e.type; if (this.camp) { if (type === 'boss') { this.audio.roar(e.pos); this.ui.toast(tr('BOSS'), tr('Yadrosi va boshiga oting')); } return; }        // tunelda robot qorong'idan chiqib keladi
     this.fx.burst(e.center(), 18, 4, 'red', { life: 0.5, size: 0.2, grav: 0 }); this.fx.ring(V(e.pos.x, 0.08, e.pos.z), type === 'boss' ? 5 : 1.8, 'red'); this.audio.tone({ dur: 0.3, f: 120, f2: 420, type: 'sawtooth', v: 0.1, pos: e.pos });
   }
-  waveToast(n) { this.audio.wave(); this.ui.toast(this.wave === 5 ? 'SO\u2018NGGI TO\u2018LQIN' : `${this.wave}-TO\u2018LQIN`, this.wave === 5 ? 'Boss keldi: ko\u2018k yadrosi va boshini nishonga oling' : `${n} ta dushman`); }
+  waveToast(n) { this.audio.wave(); this.ui.toast(this.wave === 5 ? tr('SO\u2018NGGI TO\u2018LQIN') : tr`${this.wave}-TO\u2018LQIN`, this.wave === 5 ? tr('Boss keldi: ko\u2018k yadrosi va boshini nishonga oling') : tr`${n} ta dushman`); }
   /** To'lqin tugadi. n - nechta to'lqin tozalangani */
-  cleared(n = this.done + 1) { this.done = n; this.shots.length = 0; this.ui.toast('TO\u2018LQIN TOZALANDI', `+${this.wave * 250} ochko`); if (this.net.on) this.player.revive(0.5); }
+  cleared(n = this.done + 1) { this.done = n; this.shots.length = 0; this.ui.toast(tr('TO\u2018LQIN TOZALANDI'), tr`+${this.wave * 250} ochko`); if (this.net.on) this.player.revive(0.5); }
   #waves(dt) {
     if (this.ended || this.range || !this.auth || (this.player.dead && !this.net.on)) return; const more = this.net.team().length - 1;
     if (this.between) { if (this.net.on && this.done && !this.net.chosen(dt)) return; if ((this.waveT -= dt) <= 0) { this.between = false; this.wave++; this.queue = Object.entries(WAVES[this.wave - 1]).flatMap(([t, n]) => Array(t === 'boss' ? 1 : Math.round(n * (1 + more * 0.6))).fill(t)).sort((a, b) => (b === 'boss') - (a === 'boss') || Math.random() - 0.5); this.spawnT = 0; this.waveToast(this.queue.length); } return; }
@@ -327,7 +328,7 @@ class Game {
   }
   offerUpgrade() {
     const P = this.player; this.state = 'upgrade'; this.scr.back = null; if (this.net.on) this.#clearInput(); this.unlock(); const gun = WEAPONS[P.owned]; if (gun) P.owned++;
-    this.scr.upgrades(this.drawUpgrades(), { gun, wave: this.net.on ? this.upN + 1 : this.wave }, (u) => { if (this.state !== 'upgrade') return; u.f(P); P.dmgK *= 1.15; this.ups[u.id] = u.n + 1; P.reserve = Math.max(P.reserve, 150); P.hp = Math.min(P.maxHp, P.hp + 20); this.upN++; if (!this.net.on) this.waveT = 3; this.audio.pickup(); this.resume(); if (gun) this.ui.toast('YANGI QUROL', `${gun.name}: ${gun.info}`); }); this.scr.show('upgrade');
+    this.scr.upgrades(this.drawUpgrades(), { gun, wave: this.net.on ? this.upN + 1 : this.wave }, (u) => { if (this.state !== 'upgrade') return; u.f(P); P.dmgK *= 1.15; this.ups[u.id] = u.n + 1; P.reserve = Math.max(P.reserve, 150); P.hp = Math.min(P.maxHp, P.hp + 20); this.upN++; if (!this.net.on) this.waveT = 3; this.audio.pickup(); this.resume(); if (gun) this.ui.toast(tr('YANGI QUROL'), `${gun.name}: ${gun.info}`); }); this.scr.show('upgrade');
   }
   onPlayerDead(x, z) { if (this.net.on) { const D = this.duel, by = D?.by ?? -1; if (by === -2) return; this.net.say('d', x, z, by); D?.fell(this.net.slot, by); return; } if (this.camp) { this.camp.fell(); return; } this.ended = 'lose'; this.endT = 2.7; this.slow = 0.4; }
   #finish() {
@@ -335,7 +336,7 @@ class Game {
     this.state = 'end'; this.scr.end(win, { score: this.score, prev, kills: this.kills, wave: this.wave, record, acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, time }); this.scr.show('end'); this.unlock(); win ? this.audio.win() : this.audio.lose();
   }
   #finishDuel() {
-    const D = this.duel, P = this.player; this.state = 'end'; this.scr.endDuel(this.ended, { mine: D.mine, theirs: D.theirs, me: D.side, res: D.res, quit: D.quit, big: D.big, foe: D.big ? 'Raqib jamoa' : D.rivals[0], list: Object.values(D.names).map((x) => ({ slot: x.s, name: x.n, me: x.s === this.net.slot, foe: x.t !== D.side, kills: D.kills[x.s] })), acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, dealt: Math.round(D.dealt), time: clock(this.playT) });
+    const D = this.duel, P = this.player; this.state = 'end'; this.scr.endDuel(this.ended, { mine: D.mine, theirs: D.theirs, me: D.side, res: D.res, quit: D.quit, big: D.big, foe: D.big ? tr('Raqib jamoa') : D.rivals[0], list: Object.values(D.names).map((x) => ({ slot: x.s, name: x.n, me: x.s === this.net.slot, foe: x.t !== D.side, kills: D.kills[x.s] })), acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0, dealt: Math.round(D.dealt), time: clock(this.playT) });
     this.scr.show('end'); this.unlock(); this.ended === 'win' ? this.audio.win() : this.audio.lose(); this.net.finish();
   }
   /** Kim nechta robotni yo'q qildi */
@@ -352,7 +353,7 @@ function fail(text) { const b = document.getElementById('boot'); b.className = '
 function boot() {
   try {
     const game = new Game(); if (import.meta.env.DEV) window.game = game;
-    game.renderer.domElement.addEventListener('webglcontextlost', () => { game.pause(); game.unlock(); game.state = 'fail'; fail('Videokarta javob bermay qoldi, shu sabab o\u2018yin to\u2018xtadi. Qayta oching: rekord va sozlamalar saqlangan.'); });
-  } catch (e) { console.error(e); fail('O\u2018yin ochilmadi. Chrome yoki Edge\u2019ning yangi versiyasidan foydalaning va brauzer sozlamalarida \u201cgrafik tezlashtirish\u201d yoqilganini tekshiring.'); }
+    game.renderer.domElement.addEventListener('webglcontextlost', () => { game.pause(); game.unlock(); game.state = 'fail'; fail(tr('Videokarta javob bermay qoldi, shu sabab o\u2018yin to\u2018xtadi. Qayta oching: rekord va sozlamalar saqlangan.')); });
+  } catch (e) { console.error(e); fail(tr('O\u2018yin ochilmadi. Chrome yoki Edge\u2019ning yangi versiyasidan foydalaning va brauzer sozlamalarida \u201cgrafik tezlashtirish\u201d yoqilganini tekshiring.')); }
 }
 setTimeout(boot, 60);      // avval "Yuklanmoqda" yozuvi chizilsin

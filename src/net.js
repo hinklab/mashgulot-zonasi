@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { Enemy, TYPES } from './enemies.js';
 import { Mate, pack } from './mate.js';
@@ -11,7 +12,7 @@ export const SERVER = import.meta.env.DEV ? `ws://${location.hostname}:8787` : l
 const $ = (id) => document.getElementById(id), r = (x) => Math.round(x * 100) / 100, el = (cls, txt = '') => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; return e; };
 const KINDS = Object.keys(TYPES), ACTS = [null, 'wind', 'slash', 'crouch', 'leap', 'land', 'stun', 'aim', 'fire', 'roar', 'slam', 'volley', 'jump', 'rockets', 'charge', 'brace', 'bash', 'open', 'fuse'], PICK = ['hp', 'ammo', 'shield'];
 const NOW = new Set(['h', 'b', 'p', 'H']);        // bular navbat kutmasdan bajariladi
-const TEXT = { none: 'Bunday xona topilmadi. Kodni tekshiring.', full: 'Xona to\u2018lgan.', started: 'Bu xonada o\u2018yin boshlangan. Tugashini kuting.', busy: 'Xona ochilmadi. Yana bir marta bosing.', net: 'Serverga ulanib bo\u2018lmadi. Internetni tekshiring.', bad: 'O\u2018yin yangilangan. Sahifani yangilang.' };
+const TEXT = { none: tr('Bunday xona topilmadi. Kodni tekshiring.'), full: tr('Xona to\u2018lgan.'), started: tr('Bu xonada o\u2018yin boshlangan. Tugashini kuting.'), busy: tr('Xona ochilmadi. Yana bir marta bosing.'), net: tr('Serverga ulanib bo\u2018lmadi. Internetni tekshiring.'), bad: tr('O\u2018yin yangilangan. Sahifani yangilang.') };
 const mem = { get(k) { try { return sessionStorage.getItem('mz:' + k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem('mz:' + k, v); } catch { /* xotira yopiq */ } } };
 
 /**
@@ -30,7 +31,7 @@ export class Net {
   get side() { return this.room?.list.find((x) => x.s === this.room.you)?.t || 0; }
   /** Xabarlar oralig'i: odam ko'paysa, internet va server yuklanmasligi uchun sal siyraklashadi */
   get every() { return 1 / (this.room?.list.length > 4 ? 12 : 15); }
-  name(slot) { return this.room?.list.find((x) => x.s === slot)?.n || 'Sherik'; }
+  name(slot) { return this.room?.list.find((x) => x.s === slot)?.n || tr('Sherik'); }
   /** say - har kim yuboradigan hodisa, tell - faqat host */
   say(...e) { if (this.on && this.mates.size) this.out.push(e.map((x) => (typeof x === 'number' ? r(x) : x))); }
   tell(...e) { if (this.host) this.say(...e); }
@@ -66,7 +67,7 @@ export class Net {
       ws.onmessage = ({ data: s }) => {
         if (id !== this.opN) { ws.close(); done('net'); return; }
         this.seen = performance.now(); if (s === 'q') return; if (s[0] !== '{') { if (this.ws === ws) this.#take(+s[0], JSON.parse(s.slice(1))); return; }
-        const m = JSON.parse(s); if (m.c === 'dup') { if (this.ws === ws) this.leave('O\u2018yin boshqa oynada ochildi.'); return; } if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; if (/^\d/.test(code)) history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
+        const m = JSON.parse(s); if (m.c === 'dup') { if (this.ws === ws) this.leave(tr('O\u2018yin boshqa oynada ochildi.')); return; } if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; if (/^\d/.test(code)) history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
       };
       ws.onclose = () => { if (!ok) done('net'); else if (this.ws === ws) { this.ws = null; this.#again(); } };
     });
@@ -76,9 +77,9 @@ export class Net {
   #drop() { const w = this.ws; this.ws = null; w?.close(); }
   /** Aloqa uzilsa, o'sha joyga qayta kiradi. Jangda raqiblar 30 soniya kutadi, shuncha vaqt urinib ko'riladi */
   async #again() {
-    if (!this.room) return; const code = this.code, end = performance.now() + 33e3; if (this.on) this.g.ui.toast('ALOQA UZILDI', 'Qayta ulanmoqda'); this.g.scr.lobby('Aloqa uzildi, qayta ulanmoqda\u2026');
-    while (this.room && this.code === code && performance.now() < end) { const e = await this.#open(code, this.me); if (!e) { if (this.on) this.g.ui.toast('ALOQA TIKLANDI'); if (document.hidden) this.away(true); this.g.scr.lobby(); return; } if (e !== 'net') break; await new Promise((f) => setTimeout(f, 1500)); }
-    if (this.room && this.code === code) this.leave('Aloqa uzildi. Xonaga qayta kirib ko\u2018ring.');
+    if (!this.room) return; const code = this.code, end = performance.now() + 33e3; if (this.on) this.g.ui.toast(tr('ALOQA UZILDI'), tr('Qayta ulanmoqda')); this.g.scr.lobby(tr('Aloqa uzildi, qayta ulanmoqda\u2026'));
+    while (this.room && this.code === code && performance.now() < end) { const e = await this.#open(code, this.me); if (!e) { if (this.on) this.g.ui.toast(tr('ALOQA TIKLANDI')); if (document.hidden) this.away(true); this.g.scr.lobby(); return; } if (e !== 'net') break; await new Promise((f) => setTimeout(f, 1500)); }
+    if (this.room && this.code === code) this.leave(tr('Aloqa uzildi. Xonaga qayta kirib ko\u2018ring.'));
   }
   /** Aloqa tirikmi: so'rovga 4 soniyada javob kelmasa, uzilgan deb hisoblanadi */
   #alive() {
@@ -124,7 +125,7 @@ export class Net {
     if (this.on && !m.started && g.camp && !g.ended) { const f = [...this.mates.values()].flatMap((q) => q.frames).findLast((q) => q.W?.end); if (f) { g.camp.apply(f.W.camp); g.ended = f.W.end; g.endT = 0.3; } }        // oynasi yopiq turgan odam level tugaganini shu yerda biladi
     if (this.on) for (const q of this.mates.values()) q.at = performance.now();
     if (this.on) {
-      this.slot = m.you; this.host = m.host === m.you; this.#sync(); if (!m.started && !g.ended) { const d = g.duel; g.toLobby(); g.scr.lobby(d ? 'Aloqangiz uzoq uzilgani uchun jang tugadi.' : 'O\u2018yin to\u2018xtadi. Yana boshlash mumkin.'); return; }
+      this.slot = m.you; this.host = m.host === m.you; this.#sync(); if (!m.started && !g.ended) { const d = g.duel; g.toLobby(); g.scr.lobby(d ? tr('Aloqangiz uzoq uzilgani uchun jang tugadi.') : tr('O\u2018yin to\u2018xtadi. Yana boshlash mumkin.')); return; }
       if (this.host && !was) this.#lead(); else if (!this.host && was) { g.queue.length = 0; for (const e of g.enemies) { e.net = true; e.N = null; } }
     } else if (m.started && !this.over) { this.slot = m.you; this.host = m.host === m.you; g.startCoop(); return; }
     if (!m.started) { if (g.state === 'menu') this.back(); const lv = this.level; if (this.own && lv && !g.prog.load().open(lv)) this.pick(g.prog.current); else this.#auto(); }        // egalik o'tgan odam o'ziga ochiq levelni tanlaydi
@@ -133,8 +134,8 @@ export class Net {
   /** O'yin boshlandi: sheriklar sahnaga chiqadi */
   begin() { this.on = true; this.nx = null; this.pingAt = 0; this.W = null; this.left = 0; this.rev = 0; this.waitT = 0; this.downT = 0; this.out.length = 0; for (const m of this.mates.values()) m.dispose(); this.mates.clear(); this.#sync(true); }
   #sync(quiet) {
-    const g = this.g, L = this.room.list; for (const { s, n, a, t } of L) { if (s === this.slot) continue; let m = this.mates.get(s); if (!m) { this.mates.set(s, (m = new Mate(g, s, n, this.duel ? t || 0 : undefined))); if (!quiet) g.ui.feed(`${n} qaytdi`); } m.away = a; }
-    for (const [s, m] of this.mates) if (!L.some((x) => x.s === s)) { m.dispose(); this.mates.delete(s); if (g.duel) g.ui.feed(m.name + (this.all.some((x) => x.s === s) ? ' aloqasi uzildi' : ' jangdan chiqdi')); else g.ui.toast(m.name + ' chiqdi', this.mates.size ? '' : 'Jangni yolg\u2018iz davom ettirasiz'); } this.#hud();
+    const g = this.g, L = this.room.list; for (const { s, n, a, t } of L) { if (s === this.slot) continue; let m = this.mates.get(s); if (!m) { this.mates.set(s, (m = new Mate(g, s, n, this.duel ? t || 0 : undefined))); if (!quiet) g.ui.feed(tr`${n} qaytdi`); } m.away = a; }
+    for (const [s, m] of this.mates) if (!L.some((x) => x.s === s)) { m.dispose(); this.mates.delete(s); if (g.duel) g.ui.feed(this.all.some((x) => x.s === s) ? tr`${m.name} aloqasi uzildi` : tr`${m.name} jangdan chiqdi`); else g.ui.toast(tr`${m.name} chiqdi`, this.mates.size ? '' : tr('Jangni yolg\u2018iz davom ettirasiz')); } this.#hud();
   }
   /** Avvalgi host chiqib ketdi: robotlarni endi shu qurilma boshqaradi */
   #lead() {
@@ -159,8 +160,8 @@ export class Net {
       case 'q': m.loud = g.time + 2.5; m.spear(V(a, b, c), V(d, x, y)); break;
       case 'e': g.explode(V(a, b, c), d, m.foe ? 110 : 0, x, y, m.slot, true); break;
       case 'z': g.fx.bolt(V(a, b, c), V(d, x, y)); g.audio.zap(V(d, x, y)); break;
-      case 'd': m.fall = [a, b]; if (g.duel) { g.duel.fell(m.slot, c); break; } g.ui.toast(m.name + ' yiqildi', 'Yoniga borsangiz, turg\u2018azasiz'); break;
-      case 'u': g.ui.feed(m.name + ' turdi'); break;
+      case 'd': m.fall = [a, b]; if (g.duel) { g.duel.fell(m.slot, c); break; } g.ui.toast(tr`${m.name} yiqildi`, tr('Yoniga borsangiz, turg\u2018azasiz')); break;
+      case 'u': g.ui.feed(tr`${m.name} turdi`); break;
       default: if (lead && !this.host) this.#lead2(e);
     }
     return false;
@@ -234,7 +235,7 @@ export class Net {
   draw(cam) {
     if (!this.on || !this.rows) return; const w = innerWidth, h = innerHeight;
     for (const [m, u] of this.rows) {
-      const k = clamp(m.hp / m.maxHp, 0, 1), st = m.away ? 'away' : m.dead ? 'down' : '', key = Math.round(k * 50) + st + Math.round(m.rev * 25); if (key !== u.key) { u.key = key; const v = m.dead ? m.rev : k; u.i.style.transform = u.ti.style.transform = `scaleX(${v})`; u.d.className = 'mate ' + st; u.t.className = 'tag ' + st; u.n.textContent = u.tn.textContent = m.name + (m.away ? ' (kutmoqda)' : m.dead ? ' yiqildi' : ''); }
+      const k = clamp(m.hp / m.maxHp, 0, 1), st = m.away ? 'away' : m.dead ? 'down' : '', key = Math.round(k * 50) + st + Math.round(m.rev * 25); if (key !== u.key) { u.key = key; const v = m.dead ? m.rev : k; u.i.style.transform = u.ti.style.transform = `scaleX(${v})`; u.d.className = 'mate ' + st; u.t.className = 'tag ' + st; u.n.textContent = u.tn.textContent = m.away ? tr`${m.name} (kutmoqda)` : m.dead ? tr`${m.name} yiqildi` : m.name; }
       const p = _p.set(m.pos.x, m.pos.y + (m.dead ? 0.9 : m.low ? 1.5 : 2.15), m.pos.z).project(cam), back = p.z > 1, edge = back || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.9; if (!m.live || (edge && !m.dead) || (this.g.duel && (m.dead || (m.foe && !m.sees)))) { u.t.style.display = 'none'; continue; }
       let x = p.x, y = p.y; if (edge) { if (back) { x = -x; y = -y; } const s = Math.max(Math.abs(x) / 0.8, Math.abs(y) / 0.62, 1e-3); x /= s; y /= s; } u.t.style.display = ''; u.t.style.transform = `translate(${((x + 1) / 2 * w).toFixed(1)}px, ${((1 - y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
     }

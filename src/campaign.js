@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { Train } from './train.js';
 import { Enemy } from './enemies.js';
 import { clock } from './screens.js';
@@ -25,7 +26,7 @@ export class Campaign {
     const g = this.g, m = this.map, w = g.world; this.part = p; this.group = 0; this.phase = 'ready'; this.t = at ? 2.4 : 1.4; g.queue.length = 0; m.cur = p; this.crank = this.lag = 0; if (!at) this.tries = 0; this.train?.reset(); this.#light(p, at);
     for (let k = 0; k <= this.parts.length; k++) m.gate(w, k, k === p + 1 ? 'laser' : 'shut', at || k !== p); this.#hold(); this.#items(at);
     const P = g.player, x = [0, 1.6, -1.6, 3.2][g.net.slot] || 0, late = !at && g.net.on && P.pos.z > m.Z[p] - 1.6; if (at) P.respawn(x, m.Z[p] + (p ? -2 : 1.5), Math.PI); else if (g.net.on) P.revive(0.5); if (late) P.warp(x, m.Z[p] - 2);
-    this.save = { score: g.score, kills: g.kills, tally: [...g.tally] }; g.ui.toast(at && !p && !this.falls ? this.level.name.toUpperCase() : `${p + 1}-BO\u2018LIM`, late ? 'Sheriklaringiz yoniga o\u2018tkazildingiz' : at && this.falls ? (this.ease < 1 ? `Endi sizga ${Math.round((1 - this.ease) * 100)}% kam zarar yetadi` : 'Shu bo\u2018lim boshidan davom etasiz') : this.parts[p].tip || (g.net.on ? 'Hammangiz birga o\u2018tasiz' : `${this.left} ta robot`));
+    this.save = { score: g.score, kills: g.kills, tally: [...g.tally] }; g.ui.toast(at && !p && !this.falls ? this.level.name.toUpperCase() : tr`${p + 1}-BO\u2018LIM`, late ? tr('Sheriklaringiz yoniga o\u2018tkazildingiz') : at && this.falls ? (this.ease < 1 ? tr`Endi sizga ${Math.round((1 - this.ease) * 100)}% kam zarar yetadi` : tr('Shu bo\u2018lim boshidan davom etasiz')) : this.parts[p].tip || (g.net.on ? tr('Hammangiz birga o\u2018tasiz') : tr`${this.left} ta robot`));
   }
   /** p-bo'limgacha chiroqlar yonadi, lekin generatori yoqilmagan birinchi bo'limda to'xtaydi */
   #light(p, now) { const k = this.power.indexOf(false); this.map.light(k < 0 || k > p ? p : k - 1, now); }
@@ -37,7 +38,7 @@ export class Campaign {
     for (const e of g.enemies) if (e.act !== 'leap' && e.pos.z > this.front - 2) { e.act = 'stun'; e.t = 0; e.stunT = 2.6; e.burst = 0; }
   }
   /** Generator yondi: ko'rinishi va ovozi */
-  #lit(i) { const g = this.g, q = this.map.tunnel.gens[i]; this.power[i] = true; this.crank = 0; if (q) q.on = true; this.#light(this.part); if (i !== this.part || !q) return; g.audio.power(q); g.ui.toast('CHIROQ YONDI', g.enemies.length ? 'Robotlar garang, foydalaning' : ''); }
+  #lit(i) { const g = this.g, q = this.map.tunnel.gens[i]; this.power[i] = true; this.crank = 0; if (q) q.on = true; this.#light(this.part); if (i !== this.part || !q) return; g.audio.power(q); g.ui.toast(tr('CHIROQ YONDI'), g.enemies.length ? tr('Robotlar garang, foydalaning') : ''); }
   /** O'yinchi qayergacha yura oladi */
   #hold() { const m = this.map, open = this.phase === 'clear' || this.phase === 'exit'; this.g.world.hold = [open ? (this.last ? m.end + 1 : m.Z[this.part + 2] + 0.9) : this.front + 0.9, this.part ? m.Z[this.part] - 0.9 : 99]; }
   /** Poyezd o'tib ketdi: ikkala darvoza o'z holatiga qaytadi */
@@ -62,7 +63,7 @@ export class Campaign {
   #passed(A, dt) { const z = this.front - (this.last ? 5 : NEAR), n = A.filter((p) => p.pos.z < z).length; if (n === A.length) return true; this.lag = n ? Math.max(0.01, (this.lag || LAG) - dt) : 0; return n > 0 && this.lag <= 0.01; }
   #clear() {
     const g = this.g, m = this.map; this.phase = this.last ? 'exit' : 'clear'; this.lag = 0; if (g.net.on) g.player.revive(0.5); g.shots.length = 0; m.gate(g.world, this.part + 1, 'open'); if (!this.last) m.gate(g.world, this.part + 2, 'laser', true); this.#light(this.part + 1); this.#hold(); this.#items(false, this.part + 1);
-    g.audio.opened(); g.ui.toast('YO\u2018L OCHIQ', this.last ? 'Chiqishga boring' : 'Oldinga yuring');
+    g.audio.opened(); g.ui.toast(tr('YO\u2018L OCHIQ'), this.last ? tr('Chiqishga boring') : tr('Oldinga yuring'));
   }
   /** Robot qorong'ida, o'yinchidan 32-43 metr narida va darvoza ortida paydo bo'ladi */
   spawn(type) {
@@ -88,7 +89,7 @@ export class Campaign {
   /** Bitta bo'limda ikkinchi yiqilishdan boshlab zarar kamayadi: 20%, keyin 40%. Keyingi bo'limda yana odatdagidek */
   get ease() { return 1 - Math.min(2, Math.max(0, this.tries - 1)) * 0.2; }
   /** Yakka o'yinchi yoki butun jamoa yiqildi: ekran qorayib, shu bo'lim boshidan davom etadi */
-  fell() { if (this.phase === 'done' || this.phase === 'fall') return; this.falls++; this.tries++; this.phase = 'fall'; this.t = 2.5; if (this.g.net.on) this.g.ui.toast('HAMMA YIQILDI', 'Shu bo\u2018lim boshidan davom etasiz'); else this.g.slow = 0.45; }
+  fell() { if (this.phase === 'done' || this.phase === 'fall') return; this.falls++; this.tries++; this.phase = 'fall'; this.t = 2.5; if (this.g.net.on) this.g.ui.toast(tr('HAMMA YIQILDI'), tr('Shu bo\u2018lim boshidan davom etasiz')); else this.g.slow = 0.45; }
   #fall(dt) {
     const g = this.g; g.slow = damp(g.slow, 1, 1.1, dt); this.t -= dt; this.#shade(this.t < 0.45); if (this.t <= 0 && g.auth) this.#restart();
   }
@@ -99,7 +100,7 @@ export class Campaign {
   dispose() { this.#shade(false); this.train?.dispose(); this.g.world.hold = null; this.map.onLamp = this.map.onShut = null; }
 
   /** Ekrandagi yo'l-yo'riq */
-  get hint() { if (this.train?.phase === 'warn') return this.train.danger(this.g.player.pos) ? 'Relsdan chiqing!' : 'Poyezd kelyapti'; const P = this.g.player.pos, z = P.z - this.front, q = this.phase === 'fight' ? this.gen : null; if (q) return this.crank > 0.05 ? `Yonmoqda: ${Math.round((this.crank / GEN) * 100)}%` : `Generator: ${Math.max(1, Math.round(Math.hypot(P.x - q.x, P.z - q.z)))} m`; if (this.lag) return P.z < this.front - NEAR ? `Sheriklar kutilmoqda: ${Math.ceil(this.lag)}` : `Shoshiling, ${Math.ceil(this.lag)} soniya qoldi: ${Math.round(z)} m`; return this.phase === 'clear' || this.phase === 'exit' ? (z > 4 ? `${this.last ? 'Chiqish' : 'Oldinga'}: ${Math.round(z)} m` : '') : (this.phase === 'fight' || this.phase === 'ready') && z < 2.4 ? 'Avval hamma robotni yenging' : ''; }
+  get hint() { if (this.train?.phase === 'warn') return this.train.danger(this.g.player.pos) ? tr('Relsdan chiqing!') : tr('Poyezd kelyapti'); const P = this.g.player.pos, z = P.z - this.front, q = this.phase === 'fight' ? this.gen : null; if (q) return this.crank > 0.05 ? tr`Yonmoqda: ${Math.round((this.crank / GEN) * 100)}%` : tr`Generator: ${Math.max(1, Math.round(Math.hypot(P.x - q.x, P.z - q.z)))} m`; if (this.lag) return P.z < this.front - NEAR ? tr`Sheriklar kutilmoqda: ${Math.ceil(this.lag)}` : tr`Shoshiling, ${Math.ceil(this.lag)} soniya qoldi: ${Math.round(z)} m`; return this.phase === 'clear' || this.phase === 'exit' ? (z > 4 ? tr`${this.last ? tr('Chiqish') : tr('Oldinga')}: ${Math.round(z)} m` : '') : (this.phase === 'fight' || this.phase === 'ready') && z < 2.4 ? tr('Avval hamma robotni yenging') : ''; }
   get stars() { return 1 + (this.falls ? 0 : 1) + (this.g.playT <= this.level.star ? 1 : 0); }
   result() {
     const g = this.g, P = g.player; return { n: g.levelNo, name: this.level.name, stars: this.stars, falls: this.falls, time: clock(g.playT), goal: clock(this.level.star), fast: g.playT <= this.level.star, score: g.score, kills: g.kills, acc: P.shotsFired ? Math.round((P.shotsHit / P.shotsFired) * 100) : 0 };

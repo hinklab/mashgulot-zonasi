@@ -38,9 +38,14 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/mate.js | Sherik yoki raqibning ko'rinishi, harakati va tegish nuqtalari |
 | src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif (levelning nomi bilan) |
 | server/ | Xona serveri (Cloudflare Worker): xabar uzatadi, 1x1, 2x2, 3x3, 4x4 uchun raqib topadi, do'stlar ro'yxatini saqlaydi |
+| src/i18n.js, lang.js | Tilni tanlash va tarjimalar |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
 | sim.js, simnet.js, shots.js | Sinov boti, bitta sahifada bir nechta onlayn o'yinchi, ko'rinishlarni rasmga yig'ish (yig'maga kirmaydi) |
 | levels.test.js, progress.test.js | Level ma'lumoti va yutuqlar testi: `node --test` |
+
+## Tillar
+
+O'zbekcha, inglizcha va ruscha. Matn kodda o'zbekcha yoziladi: `tr('Pauza')` yoki tr bilan boshlangan shablon, tarjimasi `src/lang.js` ga qo'shiladi. `node --test i18n.test.js` tarjimasiz qolgan matnni topadi. Til birinchi kirishda o'zi tanlanadi, bosh menyuda almashtiriladi. Kerakli tilda ochiladigan havola: `?lang=en`, `?lang=ru`, `?lang=uz`.
 
 ## Onlayn server
 

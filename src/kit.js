@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { Builder, cyl, torus, rbox, seeded, canvasTex, clamp } from './util.js';
 import { surface as surf, worldMat as wmat, groundMat, dataTex, fbm } from './shade.js';
@@ -33,7 +34,7 @@ function decalTex() {
     if (t === '!') { g.lineWidth = 16; g.beginPath(); g.moveTo(x, y - 88); g.lineTo(x + 98, y + 78); g.lineTo(x - 98, y + 78); g.closePath(); g.stroke(); g.font = `bold 118px ${FONT}`; g.fillText('!', x, y + 22); }
     else if (t === '>') { g.lineWidth = 30; for (const o of [-50, 20]) { g.beginPath(); g.moveTo(x - 80, y + o + 62); g.lineTo(x, y + o - 8); g.lineTo(x + 80, y + o + 62); g.stroke(); } }
     else if (t === '#') { for (let q = -4; q < 5; q += 2) { g.beginPath(); g.moveTo(x + q * 28 - 28, y + 100); g.lineTo(x + q * 28, y + 100); g.lineTo(x + q * 28 + 56, y - 100); g.lineTo(x + q * 28 + 28, y - 100); g.fill(); } }
-    else { const z = t.length > 5 ? 58 : t.length > 2 ? 86 : t.length > 1 ? 178 : 220; g.font = `bold ${z}px ${FONT}`; g.fillText(t, x, y + 6, k - 16); if (t.length > 2) { g.fillRect(x - 108, y - z * 0.78, 216, 7); g.fillRect(x - 108, y + z * 0.7, 216, 7); } }
+    else { const w = tr(t), z = w.length > 5 ? 58 : w.length > 2 ? 86 : w.length > 1 ? 178 : 220; g.font = `bold ${z}px ${FONT}`; g.fillText(w, x, y + 6, k - 16); if (w.length > 2) { g.fillRect(x - 108, y - z * 0.78, 216, 7); g.fillRect(x - 108, y + z * 0.7, 216, 7); } }
   });
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = rnd() * 0.8; const r = rnd() * 5 + 0.6; g.fillRect(rnd() * s, rnd() * s, r, r * (0.4 + rnd())); }        // bo'yoq ko'chgan
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;

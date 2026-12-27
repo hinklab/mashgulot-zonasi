@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { clamp } from './util.js';
 import { Pad, MOVE } from './pad.js';
 const $ = (id) => document.getElementById(id), body = document.body;
@@ -59,8 +60,8 @@ export class Touch {
   update(p) {
     if (!this.on) return; const u = this.g.ui; u.text('tSpN', p.spears); u.set('tSpear', p.spears > 0, (e, v) => e.classList.toggle('empty', !v));
     // Bitta tugma: pana yonida "berkinish", boshqa joyda "o'tirish"
-    u.set('tDuck', p.cover ? 'in' : p.crouch ? 'low' : p.near ? 'near' : '', (e, v) => { e.classList.toggle('on', v === 'in' || v === 'low'); e.classList.toggle('near', v === 'near'); e.querySelector('path').setAttribute('d', v === 'near' || v === 'in' ? COVER : DUCK); e.setAttribute('aria-label', { in: 'Panadan chiqish', low: 'Turish', near: 'Panaga berkinish' }[v] || 'O\u2018tirish'); });
-    u.set('tJump', !!p.up, (e, v) => { e.classList.toggle('near', v); e.querySelector('path').setAttribute('d', v ? CLIMB : JUMP); e.setAttribute('aria-label', v ? 'Tirmashish' : 'Sakrash'); });
+    u.set('tDuck', p.cover ? 'in' : p.crouch ? 'low' : p.near ? 'near' : '', (e, v) => { e.classList.toggle('on', v === 'in' || v === 'low'); e.classList.toggle('near', v === 'near'); e.querySelector('path').setAttribute('d', v === 'near' || v === 'in' ? COVER : DUCK); e.setAttribute('aria-label', { in: tr('Panadan chiqish'), low: tr('Turish'), near: tr('Panaga berkinish') }[v] || tr('O\u2018tirish')); });
+    u.set('tJump', !!p.up, (e, v) => { e.classList.toggle('near', v); e.querySelector('path').setAttribute('d', v ? CLIMB : JUMP); e.setAttribute('aria-label', v ? tr('Tirmashish') : tr('Sakrash')); });
     u.set('tReload', p.reloadT >= 0 ? 'busy' : p.mag <= p.magSize * 0.34 && p.spare ? 'need' : '', (e, v) => { e.classList.toggle('busy', v === 'busy'); e.classList.toggle('need', v === 'need'); });
   }
 }

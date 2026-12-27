@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { V, clamp, damp, rand, smooth, canvasTex, wrapAngle, Builder, rbox, cyl } from './util.js';
 
@@ -9,7 +10,7 @@ const BACK = 30, R = 0.5, N = 10, _c = V(), _n = V();
 /** Relslar: [x0, z0, x1, z1, tezlik] */
 const RAILS = [[-6, 6.6, 5.5, 6.6, 2.4], [-5, -6.6, 8, -6.6, 3.2], [-6, -17.5, 3, -17.5, 3.6], [23, -9, 23, -2, 2.6], [-23.5, -5.5, -23.5, 6, 2.2], [-8, 20, 2.5, 20, 2.8]];
 /** Zonalar: [radius ulushi, ochko, yozuv] */
-const RINGS = [[0.27, 100, 'Markaz!'], [0.62, 60, 'Yaxshi'], [1.01, 30, '']];
+const RINGS = [[0.27, 100, tr('Markaz!')], [0.62, 60, tr('Yaxshi')], [1.01, 30, '']];
 
 let kit;
 function assets(mats) {

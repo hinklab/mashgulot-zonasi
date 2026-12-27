@@ -133,3 +133,9 @@ html, body { overscroll-behavior: none; } body { -webkit-user-select: none; -web
 @media (max-width: 560px) { #lvG { grid-template-columns: 1fr 1fr; gap: 10px; } .lv { padding: 12px 14px; } }
 @media (max-height: 480px) and (orientation: landscape) { .lvs { width: min(700px, 100%); } #lvG { gap: 9px; margin: 0; } .lv { padding: 8px 14px; gap: 1px; } .lvt { min-height: 26px; margin: 0; } .lvt b { font-size: 24px; } .lv strong { font-size: 18px; } .lv small { font-size: 14px; } .lv .stars svg, .lock { width: 20px; height: 20px; } .lvs #lvU { font-size: 14px; } #end .box > #next { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { .stars.fresh .on { animation: none; } }
+/* Til tanlash: bosh menyuning o'ng yuqorisida */
+#langs { position: absolute; top: calc(18px + env(safe-area-inset-top)); right: calc(20px + env(safe-area-inset-right)); display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: rgba(9, 13, 26, .7); }
+#langs button { margin: 0; padding: 0 14px; min-height: 44px; min-width: 0; width: auto; border: 0; border-radius: 0; background: none; font-size: 15px; } #langs button + button { border-left: 1px solid var(--line); } #langs button.on { background: rgba(208, 148, 104, .3); } #langs button:focus-visible { outline-offset: -3px; }
+#langs abbr { display: none; }
+@media (max-width: 900px) { #langs { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); } #langs span { display: none; } #langs abbr { display: inline; } #langs button { min-width: 46px; padding: 0 8px; } }
+@media (max-width: 560px) and (orientation: portrait) { #menu .panel { padding-top: 72px; } }

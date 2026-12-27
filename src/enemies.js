@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { crowd } from './quality.js';
 import { V, damp, dampAngle, clamp, rand, wrapAngle, smooth, lerp, Spring } from './util.js';
 import { buildVisual, restore, setLook } from './robots.js';
@@ -292,7 +293,7 @@ export class Enemy {
 
   _boss(dt, g, P) {
     const dir = _e.set(0, 0, 0), m = this.m, p2 = this.phase === 2; this.heatT = p2 ? 0.32 + 0.1 * Math.sin(this.age * 5) : 0; this.glowT = p2 ? 1.6 : 1; if (this.act && this.act !== 'roar') { this.heatT += 0.3 * clamp(this.t / 0.5, 0, 1); this.glowT += 1.4 * clamp(this.t / 0.5, 0, 1); } let sp = this.speed * (p2 ? 1.45 : 1), armL = 0, armR = -0.15, bodyX = 0;
-    if (!p2 && this.hp < this.maxHp * 0.5) { this.phase = 2; this.act = 'roar'; this.t = 0; g.audio.roar(this.pos); g.fx.addShake(0.7); g.fx.ring(this.pos.clone().setY(0.1), 14, 'red', 0.8); g.ui.toast('BOSS G\u2018AZABLANDI', '2-bosqich: ehtiyot bo\u2018ling'); }
+    if (!p2 && this.hp < this.maxHp * 0.5) { this.phase = 2; this.act = 'roar'; this.t = 0; g.audio.roar(this.pos); g.fx.addShake(0.7); g.fx.ring(this.pos.clone().setY(0.1), 14, 'red', 0.8); g.ui.toast(tr('BOSS G\u2018AZABLANDI'), tr('2-bosqich: ehtiyot bo\u2018ling')); }
     if (this.age < 1.6 && !this.act && !this.net) { this.act = 'roar'; this.t = 0; g.audio.roar(this.pos); g.fx.addShake(0.5); }
     switch (this.act) {
       case 'roar': sp = 0; armL = armR = -0.9; bodyX = -0.25; if (this.t > 1.4) { this.act = null; this.cd = 0.5; } break;

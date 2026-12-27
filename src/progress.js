@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { LEVELS } from './levels.js';
 import { WEAPONS, UPGRADES, STATS, advise } from './weapons.js';
 
@@ -60,7 +61,7 @@ export class Progress {
   choices(run = {}, rnd = Math.random) {
     const P = this.stats(), free = UPGRADES.filter((u) => (this.ups[u.id] || 0) < u.max), keep = this.offer.filter((id) => free.some((u) => u.id === id));
     if (keep.length < Math.min(3, free.length)) { const rest = free.map((u) => u.id).filter((id) => !keep.includes(id)); while (keep.length < 3 && rest.length) keep.push(rest.splice(Math.floor(rnd() * rest.length), 1)[0]); this.offer = keep; this.#save(); }
-    const L = keep.slice(0, 3).map((id) => { const u = free.find((x) => x.id === id); return { ...u, n: this.ups[id] || 0, rows: u.rows(P).filter((r) => r[0] !== 'Hozirgi jon') }; });
+    const L = keep.slice(0, 3).map((id) => { const u = free.find((x) => x.id === id); return { ...u, n: this.ups[id] || 0, rows: u.rows(P).filter((r) => r[0] !== tr('Hozirgi jon')) }; });
     const A = advise(L, { ...P, shotsHit: run.shotsHit || 0, shotsCrit: run.shotsCrit || 0 }, 0, { falls: run.falls || 0, boss: this.current.parts.some((p) => p.waves.some((w) => w.boss)) }); for (const u of L) if (u.id === A?.id) u.why = A.why; return L;
   }
   pick(id) { this.load(); if (!this.owed || !this.offer.includes(id)) return false; this.ups[id] = (this.ups[id] || 0) + 1; this.offer = []; this.#save(); return true; }

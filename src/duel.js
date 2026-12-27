@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { V, clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 
@@ -45,9 +46,9 @@ export class Duel {
   }
   #enter(phase) {
     const g = this.g, big = this.big; this.phase = phase; this.beep = this.hold = 0;
-    if (phase === 'count') g.ui.toast(`${this.round}-RAUND`, this.round === 1 ? `${WINS} raund yutgan ${big ? 'jamoa ' : ''}g\u2018olib` : `Hisob ${this.score}`);
-    if (phase === 'fight') { g.audio.wave(); g.ui.toast('BOSHLANDI'); }
-    if (phase === 'over') { const w = this.res[this.res.length - 1], me = w === this.side; g.ui.toast(w < 0 ? 'DURANG' : me ? (big ? 'RAUND BIZNIKI' : 'RAUND SIZNIKI') : 'RAUND RAQIBNIKI', `Hisob ${this.score}`); if (w >= 0) me ? g.audio.shieldOn() : g.audio.shieldOff(); g.shots.length = 0; }
+    if (phase === 'count') g.ui.toast(tr`${this.round}-RAUND`, this.round === 1 ? big ? tr`${WINS} raund yutgan jamoa g\u2018olib` : tr`${WINS} raund yutgan g\u2018olib` : tr`Hisob ${this.score}`);
+    if (phase === 'fight') { g.audio.wave(); g.ui.toast(tr('BOSHLANDI')); }
+    if (phase === 'over') { const w = this.res[this.res.length - 1], me = w === this.side; g.ui.toast(w < 0 ? tr('DURANG') : me ? (big ? tr('RAUND BIZNIKI') : tr('RAUND SIZNIKI')) : tr('RAUND RAQIBNIKI'), tr`Hisob ${this.score}`); if (w >= 0) me ? g.audio.shieldOn() : g.audio.shieldOff(); g.shots.length = 0; }
     if (phase === 'end') { g.ended = this.winner < 0 ? 'draw' : this.winner === this.side ? 'win' : 'lose'; g.endT = this.quit ? 0.9 : 0.4; }
   }
   #round(n) { this.round = n; this.ko = 0; this.by = -1; this.eye = -1; this.shield = false; this.hp.fill(HP); this.g.newRound(); }
@@ -68,7 +69,7 @@ export class Duel {
   /** Kimdir yiqildi. by - kim yiqitgani (bochka yoki o'zi bo'lsa, hisoblanmaydi) */
   fell(who, by) {
     const g = this.g, a = this.names[by], b = this.names[who]; if (!b) return; const real = a && a.t !== b.t; if (real) this.kills[by]++;
-    if (real && by === g.net.slot) { g.ui.hit(true, true); g.audio.kill(); } if (this.big || who !== g.net.slot) g.ui.feed(this.big && real ? `${a.n} \u2192 ${b.n}` : b.n + ' yiqildi');
+    if (real && by === g.net.slot) { g.ui.hit(true, true); g.audio.kill(); } if (this.big || who !== g.net.slot) g.ui.feed(this.big && real ? `${a.n} \u2192 ${b.n}` : tr`${b.n} yiqildi`);
   }
 
   // ---------- har qadamda ----------
@@ -77,9 +78,9 @@ export class Duel {
     if (!N.all.some((x) => x.t !== this.side)) { this.quit = 'left'; this.#finish(this.side); return; }
     // Raqiblarning birortasi ham aloqada emas: raund vaqti to'xtaydi, 30 soniyadan keyin jang tugaydi
     const M = [...N.mates.values()], many = this.rivals.length > 1, off = !M.some((m) => m.foe && !m.gone);
-    if (off) { const was = Math.ceil(WAIT - this.gone); this.gone += dt; const n = Math.ceil(WAIT - this.gone); if (n !== was || this.gone === dt) g.ui.toast(many ? 'RAQIBLAR UZILDI' : 'RAQIB UZILDI', `${Math.max(0, n)} soniya kutamiz`); if (this.gone >= WAIT) { this.quit = 'lost'; this.#finish(this.side); } return; }
-    if (this.gone) { this.gone = 0; g.ui.toast('RAQIB QAYTDI'); } this.t = Math.max(0, this.t - dt); this.hold += dt;
-    if (this.phase === 'count') { const n = Math.ceil(this.t); if (n !== this.beep && n > 0 && n < 4) { this.beep = n; g.audio.tone({ dur: 0.09, f: 440, type: 'triangle', v: 0.2 }); if (n < 3) g.ui.toast(String(n), `${this.round}-raund`); } }
+    if (off) { const was = Math.ceil(WAIT - this.gone); this.gone += dt; const n = Math.ceil(WAIT - this.gone); if (n !== was || this.gone === dt) g.ui.toast(many ? tr('RAQIBLAR UZILDI') : tr('RAQIB UZILDI'), tr`${Math.max(0, n)} soniya kutamiz`); if (this.gone >= WAIT) { this.quit = 'lost'; this.#finish(this.side); } return; }
+    if (this.gone) { this.gone = 0; g.ui.toast(tr('RAQIB QAYTDI')); } this.t = Math.max(0, this.t - dt); this.hold += dt;
+    if (this.phase === 'count') { const n = Math.ceil(this.t); if (n !== this.beep && n > 0 && n < 4) { this.beep = n; g.audio.tone({ dur: 0.09, f: 440, type: 'triangle', v: 0.2 }); if (n < 3) g.ui.toast(String(n), tr`${this.round}-raund`); } }
     if (!N.host) return;
     // Oynasini yopib, yangi raundga o'tmagan odam hisobga olinmaydi; endi kirayotgani (ok emas) kutiladi
     const all = [{ t: this.side, pos: P.pos, hp: P.hp, dead: P.dead, ok: true, s: N.slot }]; for (const m of M) { const ok = m.live && m.upN === this.round; if (m.live && (ok || !m.gone)) all.push({ t: m.side, pos: m.pos, hp: m.hp, dead: ok && m.dead, ok, s: m.slot }); }

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { Builder, cyl, V, rand, damp, smooth } from './util.js';
 import { wbox, pack } from './kit.js';
@@ -49,7 +50,7 @@ export class Train {
   danger(p) { return this.on && Math.abs(p.x) < LANE && p.y < TH && p.z < this.back + 1 && p.z < this.z + 60; }
   start(phase, t = 0) {
     const g = this.g, c = this.camp, m = this.m, Z = g.world.map.Z; this.phase = phase; this.t = t;
-    if (phase === 'warn') { this.front = c.front; this.back = c.part ? Z[c.part] : g.world.b.z1; this.part = c.part; this.hit = false; this.bell = 0; this.doors = false; this.z = this.front - FROM; m.root.visible = m.strip.visible = true; m.strip.scale.z = this.back - this.front; m.strip.position.z = (this.back + this.front) / 2; g.audio.horn(V(0, 2, this.front)); if (!this.told) { this.told = true; g.ui.toast('POYEZD', 'Relsdan chetga chiqing'); } }
+    if (phase === 'warn') { this.front = c.front; this.back = c.part ? Z[c.part] : g.world.b.z1; this.part = c.part; this.hit = false; this.bell = 0; this.doors = false; this.z = this.front - FROM; m.root.visible = m.strip.visible = true; m.strip.scale.z = this.back - this.front; m.strip.position.z = (this.back + this.front) / 2; g.audio.horn(V(0, 2, this.front)); if (!this.told) { this.told = true; g.ui.toast(tr('POYEZD'), tr('Relsdan chetga chiqing')); } }
     else if (phase === 'pass') { this.col.z1 = this.z; this.col.z0 = this.z - TL; if (!g.world.colliders.includes(this.col)) g.world.colliders.push(this.col); g.audio.train(V(0, 1.5, this.front)); }
     else { this.#out(); m.root.visible = m.strip.visible = false; this.wait = rand(17, 23); if (this.part === c.part) c.gates(); }
   }

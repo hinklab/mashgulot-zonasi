@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 const $ = (id) => document.getElementById(id), px = (el, v) => parseFloat(getComputedStyle(el).getPropertyValue(v)) || 0;
@@ -6,9 +7,9 @@ const $ = (id) => document.getElementById(id), px = (el, v) => parseFloat(getCom
  * Hammasi o'ng chetga va yuqoriga yig'ilgan: ekran o'rtasi kamerani barmoq bilan surish uchun bo'sh turadi.
  */
 const PAD = {
-  fire: { id: 'tFire', name: 'Otish', x: 128, y: 92, d: 86 }, roll: { id: 'tRoll', name: 'Dumalash', x: 42, y: 44, d: 56 }, jump: { id: 'tJump', name: 'Sakrash', x: 42, y: 118, d: 56 },
-  aim: { id: 'tAim', name: 'Aniq nishon', x: 82, y: 180, d: 56 }, reload: { id: 'tReload', name: 'Qayta o\u2018qlash', x: 154, y: 178, d: 56 }, duck: { id: 'tDuck', name: 'O\u2018tirish', x: 206, y: 42, d: 56 },
-  spear: { id: 'tSpear', name: 'Nayza', x: 46, y: 238, d: 56 }, gun: { id: 'tGun', name: 'Qurol almashtirish', x: 118, y: 242, d: 56 }, stick: { id: 'stick', name: 'Yurish', x: 96, y: 96, d: 124, left: true },
+  fire: { id: 'tFire', name: tr('Otish'), x: 128, y: 92, d: 86 }, roll: { id: 'tRoll', name: tr('Dumalash'), x: 42, y: 44, d: 56 }, jump: { id: 'tJump', name: tr('Sakrash'), x: 42, y: 118, d: 56 },
+  aim: { id: 'tAim', name: tr('Aniq nishon'), x: 82, y: 180, d: 56 }, reload: { id: 'tReload', name: tr('Qayta o\u2018qlash'), x: 154, y: 178, d: 56 }, duck: { id: 'tDuck', name: tr('O\u2018tirish'), x: 206, y: 42, d: 56 },
+  spear: { id: 'tSpear', name: tr('Nayza'), x: 46, y: 238, d: 56 }, gun: { id: 'tGun', name: tr('Qurol almashtirish'), x: 118, y: 242, d: 56 }, stick: { id: 'stick', name: tr('Yurish'), x: 96, y: 96, d: 124, left: true },
 };
 const KEYS = Object.keys(PAD), MOVE = 0.4;
 /** Ekranning chap shu ulushi joystikniki, qolgani kameraniki */
@@ -49,8 +50,8 @@ export class Pad {
     const A = this.#area(), L = KEYS.map((k) => { const c = this.#get(k, A); return { q: k, ...c, X: c.left ? c.x : A.w - c.x, r: (c.d * c.k) / 2 }; }), bad = new Set();
     for (const a of L) for (const b of L) if (a !== b && Math.hypot(a.X - b.X, a.y - b.y) < a.r + b.r - 1) bad.add(a.q);
     for (const c of L) { const s = $(c.id).classList; s.toggle('sel', c.q === this.sel); s.toggle('clash', bad.has(c.q)); }
-    const S = this.sel ? L.filter((c) => c.q === this.sel) : L, avg = (n) => S.reduce((s, c) => s + c[n], 0) / S.length; $('layN').textContent = bad.size ? 'Qizil tugmalar bir-birining ustiga chiqib qolgan' : this.sel ? `Tanlangan: ${PAD[this.sel].name}` : 'Tugmani suring yoki bosib tanlang. Hozir hammasi tanlangan';
+    const S = this.sel ? L.filter((c) => c.q === this.sel) : L, avg = (n) => S.reduce((s, c) => s + c[n], 0) / S.length; $('layN').textContent = bad.size ? tr('Qizil tugmalar bir-birining ustiga chiqib qolgan') : this.sel ? tr`Tanlangan: ${PAD[this.sel].name}` : tr('Tugmani suring yoki bosib tanlang. Hozir hammasi tanlangan');
     for (const [i, o, n] of [['laySize', 'layK', 'k'], ['layOp', 'layO', 'o']]) { const e = $(i), v = avg(n); e.value = v; e.style.setProperty('--p', ((v - e.min) / (e.max - e.min)) * 100 + '%'); $(o).textContent = Math.round(v * 100) + '%'; }
-    const r = $('layReset'); r.textContent = this.undo ? 'Qaytarish' : 'Asl holatiga'; r.disabled = !this.undo && !Object.keys(this.own).length;
+    const r = $('layReset'); r.textContent = this.undo ? tr('Qaytarish') : tr('Asl holatiga'); r.disabled = !this.undo && !Object.keys(this.own).length;
   }
 }
