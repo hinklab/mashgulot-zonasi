@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 send_metrics = false
 
 [vars]
-# Faqat shu manzillardan ochilgan o'yin ulanadi
+# Faqat shu manzillardan ochilgan o'yin ulanadi. Natijalar sahifasining kaliti bu yerga yozilmaydi: npx wrangler secret put STATS_KEY
 ORIGINS = "https://hinklab.github.io,http://localhost:5173"
 
 [[durable_objects.bindings]]
@@ -20,6 +20,10 @@ class_name = "Queue"
 name = "USERS"
 class_name = "User"
 
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -31,3 +35,7 @@ new_sqlite_classes = ["Queue"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["User"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Stats"]

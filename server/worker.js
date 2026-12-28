@@ -1,4 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
+import { stats } from './stats.js';
+export { Stats } from './stats.js';
 
 /** TEAM - jangda bir jamoaga sig'adigan odam, MUTE - o'yin paytida shuncha jim turgan soket uzilgan hisoblanadi */
 const TEAM = 4, KEEP = 10 * 60e3, BIG = 8192, RATE = 60, MUTE = 10e3, LV = /^[a-z0-9-]{1,16}$/;
@@ -10,6 +12,7 @@ const size = (x) => (/^[1-4]$/.test(x) ? +x : 1);
 export default {
   async fetch(req, env) {
     const u = new URL(req.url), path = u.pathname, m = /^\/ws\/(\d{5}|m[0-9a-f]{20})$/.exec(path), find = path === '/find', me = /^\/me\/([1-9]\d{7})$/.exec(path);
+    if (path === '/son' || path === '/natija' || path === '/natija/son') return stats(req, env, path);
     if (!m && !find && !me) return new Response('Mashg\u2018ulot Zonasi serveri ishlayapti', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket kerak', { status: 426 });
     if (!env.ORIGINS.split(',').includes(req.headers.get('Origin'))) return new Response('Ruxsat yo\u2018q', { status: 403 });

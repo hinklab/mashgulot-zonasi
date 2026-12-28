@@ -42,6 +42,7 @@ export const WORDS = [
   ['Yulduzlar: {0}/{1}', 'Stars: {0}/{1}', 'Звёзды: {0}/{1}'],
   ['Zavod rekordi: {0} ochko', 'Factory record: {0} points', 'Рекорд завода: {0} очков'],
   ['Birinchi level sizni kutmoqda.', 'The first level is waiting for you.', 'Первый уровень ждёт вас.'],
+  ['bu qurilma sanalmaydi', 'this device is not counted', 'это устройство не учитывается'],
 
   ['Til tanlash', 'Choose language', 'Выбор языка'],
 

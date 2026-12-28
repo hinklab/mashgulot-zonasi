@@ -12,12 +12,13 @@ import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import { Screens, clock } from './screens.js';
 import { Range } from './range.js';
-import { Net } from './net.js';
+import { Net, SERVER } from './net.js';
 import { Friends } from './friends.js';
 import { Duel } from './duel.js';
 import { Campaign } from './campaign.js';
 import { LEVELS } from './levels.js';
 import { Progress } from './progress.js';
+import { startStats } from './stats.js';
 import { buildTunnel } from './tunnel.js';
 import { levelOf, applyLevel, lighten, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
@@ -28,6 +29,7 @@ import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
 const NAMES = { runner: tr('Yuguruvchi robot'), shooter: tr('Otuvchi robot'), drone: tr('Dron'), boss: tr('BOSS'), guard: tr('Qalqonli robot'), bomber: tr('Portlovchi robot') };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('shoxli-ovchi:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('shoxli-ovchi:' + k, JSON.stringify(v)); return true; } catch { return false; /* xotira yopiq bo'lsa ham o'yin ishlaydi */ } } };
+const stats = startStats(store, SERVER);        // o'yin qurilishidan oldin: ocha olmaganlar ham sanalsin
 const DEFAULTS = { quality: 'auto', fps: false, sens: 1, gyro: GYRO_MODE, gsens: 1.5, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 const SRC = ['enemy', 'boom', 'player', 'barrel'], COL = ['fire', 'blue'];
 const _d = V(), _a = V(), _b = V(), _c = V();
@@ -350,10 +352,10 @@ class Game {
 }
 
 /** O'yin ocha olmasa yoki grafika to'xtasa: sabab va keyingi qadam */
-function fail(text) { const b = document.getElementById('boot'); b.className = 'fail'; b.setAttribute('role', 'alert'); document.body.dataset.screen = 'boot'; document.querySelectorAll('.screen').forEach((s) => (s.hidden = true)); document.getElementById('bootT').textContent = text; const r = document.getElementById('bootB'); r.hidden = false; r.onclick = () => location.reload(); r.focus(); }
+function fail(text) { stats.broken = true; const b = document.getElementById('boot'); b.className = 'fail'; b.setAttribute('role', 'alert'); document.body.dataset.screen = 'boot'; document.querySelectorAll('.screen').forEach((s) => (s.hidden = true)); document.getElementById('bootT').textContent = text; const r = document.getElementById('bootB'); r.hidden = false; r.onclick = () => location.reload(); r.focus(); }
 function boot() {
   try {
-    const game = new Game(); if (import.meta.env.DEV) window.game = game;
+    const game = new Game(); stats.watch(game); if (import.meta.env.DEV) window.game = game;
     game.renderer.domElement.addEventListener('webglcontextlost', () => { game.pause(); game.unlock(); game.state = 'fail'; fail(tr('Videokarta javob bermay qoldi, shu sabab o\u2018yin to\u2018xtadi. Qayta oching: rekord va sozlamalar saqlangan.')); });
   } catch (e) { console.error(e); fail(tr('O\u2018yin ochilmadi. Chrome yoki Edge\u2019ning yangi versiyasidan foydalaning va brauzer sozlamalarida \u201cgrafik tezlashtirish\u201d yoqilganini tekshiring.')); }
 }

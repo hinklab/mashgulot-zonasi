@@ -151,7 +151,7 @@ export class Screens {
     e.preventDefault(); this.#keys(true); const i = list.indexOf(act); list[i < 0 ? 0 : (i + step + list.length) % list.length].focus();
   }
 
-  #best() { const p = this.g.prog, b = this.g.best; $('best').textContent = [p.total ? tr`Yulduzlar: ${p.total}/${p.all.length * 3}` : '', b ? tr`Zavod rekordi: ${num(b)} ochko` : ''].filter(Boolean).join(' \u2022 ') || tr('Birinchi level sizni kutmoqda.'); }
+  #best() { const p = this.g.prog, b = this.g.best; $('best').textContent = [p.total ? tr`Yulduzlar: ${p.total}/${p.all.length * 3}` : '', b ? tr`Zavod rekordi: ${num(b)} ochko` : ''].filter(Boolean).join(' \u2022 ') || tr('Birinchi level sizni kutmoqda.'); if (!this.g.store.get('sanoq', true)) $('best').textContent += ' \u2022 ' + tr('bu qurilma sanalmaydi'); }
   // ---------- levellar ----------
   /** Yangi o'yinchi bir bosishda jangga tushadi, qolganlar level tanlaydi */
   play() { const g = this.g; g.prog.load(); if (!Lesson.fresh(g)) { this.levels(); return; } g.gyro.ask(); g.open(g.prog.current); }

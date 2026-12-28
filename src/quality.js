@@ -31,12 +31,12 @@ export function applyLevel(g, q) {
   sm.needsUpdate = true;
 }
 
-/** Ekrandagi FPS: har yarim soniyada haqiqiy chizilgan kadrlar soni */
+/** Ekrandagi FPS: har yarim soniyada haqiqiy chizilgan kadrlar soni. all - boshidan beri chizilgani, o'lchov uchun (stats.js) */
 export class FpsMeter {
-  constructor(el) { this.el = el; this.on = false; this.n = 0; this.t = 0; }
+  constructor(el) { this.el = el; this.on = false; this.n = 0; this.t = 0; this.all = 0; }
   toggle(on) { this.on = on; this.el.hidden = !on; this.n = this.t = 0; this.el.textContent = '\u2013 FPS'; this.el.className = ''; }
   tick(now) {
-    if (!this.on) return; if (!this.t || now - this.t > 1500) { this.t = now; this.n = 0; return; }
+    this.all++; if (!this.on) return; if (!this.t || now - this.t > 1500) { this.t = now; this.n = 0; return; }
     this.n++; const d = now - this.t; if (d < 500) return; const f = (this.value = Math.round((this.n * 1000) / d)); this.n = 0; this.t = now;
     this.el.textContent = f + ' FPS'; const c = f < 30 ? 'bad' : f < 50 ? 'mid' : ''; if (this.el.className !== c) this.el.className = c;
   }

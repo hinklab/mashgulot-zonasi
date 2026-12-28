@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="uz">
+<!-- O'yin egasining sahifasi: src/stats.js yig'gan sonlar. Kalit shu brauzerda saqlanadi va faqat o'z serverimizga yuboriladi -->
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b1020">
+<title>Natijalar · Mashğulot Zonasi</title>
+<style>
+:root { color-scheme: dark; --page: #0b1020; --card: #131b31; --ink: #eef2fb; --soft: #d6dff2; --mute: #a9b6d0; --line: #2a3553; --axis: #4a5880; --blue: #338ced; --dim: #5f6f9b; --hot: #e76624; --good: #0aac23; --mid: #fbb315; --bad: #dc3c3d; --bronze: #d09468; font: 17px/1.45 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif; }
+* { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
+body { min-height: 100vh; background: var(--page); color: var(--ink); } :focus-visible { outline: 3px solid #6cb8ff; outline-offset: 2px; border-radius: 4px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 1040px; margin: auto; padding: 28px clamp(14px, 4vw, 32px) 40px; transition: opacity .15s; } .busy main { opacity: .55; }
+h1 { font-size: 34px; line-height: 1.1; } h1 small { display: block; margin-bottom: 4px; font-size: 16px; font-weight: 400; color: var(--mute); } h2 { font-size: 21px; line-height: 1.25; } h3 { font-size: 17px; font-weight: 600; }
+button { min-height: 44px; padding: 8px 18px; font: inherit; color: var(--ink); background: rgba(108, 128, 172, .22); border: 1px solid rgba(169, 182, 208, .4); border-radius: 6px; cursor: pointer; } button:hover { background: rgba(108, 128, 172, .42); } .main { background: var(--bronze); border-color: var(--bronze); color: #1a0f08; font-weight: 700; } .main:hover { background: #e5ad83; }
+.top, .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; } .top { justify-content: space-between; }
+fieldset { display: flex; padding: 0; border: 1px solid var(--axis); border-radius: 6px; } fieldset label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 6px 16px; color: var(--soft); cursor: pointer; } fieldset label + label { border-left: 1px solid var(--axis); }
+fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } fieldset label:has(:checked) { background: rgba(208, 148, 104, .24); color: var(--ink); font-weight: 700; } fieldset label:has(:focus-visible) { outline: 3px solid #6cb8ff; outline-offset: 2px; border-radius: 4px; }
+.card, .kpi div { padding: 20px; background: var(--card); border-radius: 10px; } .note { padding: 12px 16px; border-left: 3px solid var(--bronze); color: var(--soft); } .sub { margin-top: 2px; color: var(--mute); font-size: 16px; }
+.kpi { display: grid; grid-template-columns: 1.3fr repeat(4, 1fr); gap: 12px; } .kpi div { padding: 16px 18px; } .kpi dt { color: var(--soft); } .kpi dd { font-size: 34px; font-weight: 600; line-height: 1.25; } .kpi div:first-child dd { font-size: 52px; line-height: 1.1; } .kpi div dd.sub, .kpi div:first-child dd.sub { font-size: 15px; font-weight: 400; line-height: 1.35; }
+#plot { position: relative; display: flex; justify-content: space-around; gap: 2px; height: 190px; margin: 26px 6px 34px 40px; } #plot hr { position: absolute; left: 0; right: 0; height: 0; border: 0; border-top: 1px solid var(--line); } #plot hr:first-of-type { border-color: var(--axis); } #plot .tick { position: absolute; right: calc(100% + 8px); transform: translateY(50%); }
+#plot .tick, #plot small { font-size: 14px; color: var(--mute); font-variant-numeric: tabular-nums; } .col { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; } .col i { width: 100%; max-width: 24px; background: var(--blue); border-radius: 4px 4px 0 0; } .col:is(:hover, :focus) i { background: #84b9f3; } .col small { position: absolute; top: calc(100% + 8px); white-space: nowrap; }
+.bars { display: grid; gap: 4px; margin-top: 16px; padding: 0; list-style: none; } .bars li { display: grid; grid-template-columns: 250px 1fr; align-items: center; gap: 4px 14px; min-height: 32px; } .bars div { display: flex; align-items: center; gap: 9px; min-width: 0; } .bars i { flex: none; width: calc((100% - 54px) * var(--v)); min-width: 3px; height: 16px; background: var(--dim); border-radius: 0 4px 4px 0; } .bars b { font-variant-numeric: tabular-nums; } .bars .hot i { background: var(--hot); } .bars li:is(:hover, :focus) i { filter: brightness(1.25); }
+.fps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px 36px; margin-top: 16px; } .seg { display: flex; gap: 2px; height: 8px; margin: 10px 0; } .seg i { border-radius: 2px; background: var(--c); } .seg i:first-child { border-radius: 4px 2px 2px 4px; } .seg i:last-child { border-radius: 2px 4px 4px 2px; } .fps ul { display: grid; gap: 4px; padding: 0; list-style: none; } .fps li { display: flex; align-items: center; gap: 9px; color: var(--soft); } .fps li svg { flex: none; width: 13px; height: 13px; fill: var(--c); } .fps li b { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
+details { margin-top: 16px; } summary { display: inline-block; padding: 6px 0; color: var(--mute); cursor: pointer; } .scroll { overflow-x: auto; } table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; } th, td { padding: 7px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); } th { font-weight: 400; color: var(--mute); } :is(th, td):first-child { padding-left: 0; text-align: left; }
+#tip { position: fixed; z-index: 5; width: max-content; max-width: 280px; padding: 10px 14px; background: #060a16; border: 1px solid var(--axis); border-radius: 6px; font-size: 16px; pointer-events: none; } #tip p { display: flex; justify-content: space-between; gap: 18px; color: var(--mute); } #tip p b { color: var(--ink); }
+footer { display: grid; gap: 10px; color: var(--mute); font-size: 16px; max-width: 46em; } footer button { justify-self: start; } a { color: #8cc6ff; }
+#door { display: grid; gap: 14px; width: min(380px, 100%); margin: 16vh auto 0; padding: 26px; background: var(--card); border-radius: 10px; } #door label { display: grid; gap: 6px; color: var(--soft); } #door input { min-height: 48px; padding: 8px 14px; font: inherit; font-size: 20px; color: var(--ink); background: #0b1020; border: 1px solid var(--axis); border-radius: 6px; } #msg:not(:empty) { color: #ffc9a6; }
+@media (max-width: 760px) { .kpi { grid-template-columns: 1fr 1fr; } .kpi div { padding: 14px; } .kpi div:first-child { grid-column: 1 / -1; } .card { padding: 16px; } .bars li { grid-template-columns: 1fr; padding: 4px 0; } fieldset { flex: 1 1 100%; } fieldset label { flex: 1; padding: 6px 8px; } }
+</style>
+</head>
+<body>
+<main id="door-m" hidden><form id="door"><h1><small>Mashğulot Zonasi</small>Natijalar</h1><label>Kalit<input id="k" type="password" autocomplete="current-password" required></label><button class="main">Kirish</button><p id="msg" role="alert"></p></form></main>
+<main id="all" hidden>
+  <div class="top"><h1><small>Mashğulot Zonasi</small>Natijalar</h1><button id="again">Yangilash</button></div>
+  <div class="pick">
+    <fieldset aria-label="Davr"><label><input type="radio" name="span" value="7">7 kun</label><label><input type="radio" name="span" value="28" checked>28 kun</label><label><input type="radio" name="span" value="0">Butun davr</label></fieldset>
+    <fieldset aria-label="Qurilma"><label><input type="radio" name="dev" value="pc" checked>Hammasi</label><label><input type="radio" name="dev" value="p">Telefon</label><label><input type="radio" name="dev" value="c">Kompyuter</label></fieldset>
+  </div>
+  <p id="few" class="note" role="status"></p>
+  <dl class="kpi" id="kpi"></dl>
+  <figure class="card" id="placeF"><h2>Qayerda chiqib ketdi</h2><p class="sub" id="placeS"></p><ol class="bars" id="bars"></ol><details><summary>Jadval</summary><div class="scroll"><table id="placeT"></table></div></details></figure>
+  <figure class="card" id="dayF"><h2 id="dayH"></h2><p class="sub" id="dayS"></p><div id="plot"></div><details><summary>Jadval</summary><div class="scroll"><table id="dayT"></table></div></details></figure>
+  <figure class="card" id="fpsF"><h2>Tasvir tezligi</h2><p class="sub">Jangdagi o‘rtacha tezlik, soniyasiga necha kadr</p><div class="fps" id="fps"></div></figure>
+  <footer><p>Bu yerda faqat umumiy sonlar bor. Kim o‘ynagani, qayerdan kirgani yoki bir odamning nima qilgani saqlanmaydi. Kunlar Toshkent vaqti bilan.</p><p>O‘zingizning kirishlaringiz sanalmasin desangiz, shu qurilmada <a href="https://hinklab.github.io/mashgulot-zonasi/?sanoq=0" target="_blank" rel="noopener">o‘yinni mana bu havoladan</a> bir marta oching.</p><button id="out">Kalitni unutish</button></footer>
+</main>
+<div id="tip" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id), el = (tag, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+const num = (n) => (n || 0).toLocaleString('ru'), pct = (a, b) => (b ? Math.round(((a || 0) / b) * 100) + '%' : '\u2013'), time = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'], date = (d) => { const t = new Date(d * 864e5); return t.getUTCDate() + '-' + MON[t.getUTCMonth()]; };
+const mem = { get: () => { try { return localStorage.getItem('kalit'); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem('kalit', v) : localStorage.removeItem('kalit'); } catch { /* xotira yopiq: kalit har safar so'raladi */ } } };
+let data = null, key = mem.get();
+
+// ---------- sonlar ----------
+const picked = (n) => document.querySelector(`input[name=${n}]:checked`).value;
+/** a..b kunlardagi jami sonlar. dev: 'p' - telefon, 'c' - kompyuter, 'pc' - hammasi */
+function sum(a, b = a, dev = picked('dev')) { const s = {}; for (let d = a; d <= b; d++) for (const x of dev) for (const [k, n] of Object.entries(data.days[d]?.[x] || {})) s[k] = (s[k] || 0) + n; return s; }
+/** Ertasiga qaytganlar: [qaytdi, birinchi marta kirgan]. Ertasi hali tugamagan kunlar kirmaydi */
+function back(a, b) { let n = 0, all = 0; for (let d = a; d <= Math.min(b, data.today - 2); d++) { all += sum(d).new || 0; n += sum(d + 1).back || 0; } return [n, all]; }
+const PLACE = { load: 'Ochilishini kutmay', fail: 'O‘yin ochilmadi (videokarta)', menu: 'Bosh menyuda, jang boshlamay', range: 'Shug‘ullanish zonasida', yard: 'Zavodda', wait: 'Onlayn xonada kutib', duel: 'Onlayn jangda' }, ORDER = ['load', 'fail', 'menu', '#', 'range', 'yard', 'wait', 'duel'];
+const place = (p) => PLACE[p] || p.replace(/^(\d+)\.w$/, '$1-levelni o‘tgach').replace(/^(\d+)\.(\d)$/, '$1-level, $2-bo‘lim');
+/** Joylar o'yindagi tartibda: menyu, levellar bo'limma-bo'lim, qolganlari */
+const rank = (p) => { const m = /^(\d+)\.(\d|w)$/.exec(p); return m ? ORDER.indexOf('#') * 1e4 + m[1] * 10 + (m[2] === 'w' ? 9 : +m[2]) : ORDER.indexOf(p) * 1e4; };
+
+// ---------- izoh oynachasi ----------
+const tip = $('tip'), hide = () => (tip.hidden = true);
+function hint(e, title, rows) {
+  e.setAttribute('role', 'img'); e.setAttribute('aria-label', title + ': ' + rows.map((r) => r.join(' ')).join(', '));
+  const show = () => { tip.replaceChildren(el('strong', '', title), ...rows.map(([k, v]) => { const p = el('p', '', k); p.append(el('b', '', v)); return p; })); tip.hidden = false; const r = (e.querySelector('i') || e).getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, x = Math.min(r.right, innerWidth) - Math.min(r.width, innerWidth) / 2; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; tip.style.top = (r.top - h - 10 > 8 ? r.top - h - 10 : r.bottom + 10) + 'px'; };
+  e.onpointerenter = e.onfocus = show; e.onpointerleave = e.onblur = hide;
+}
+addEventListener('scroll', hide, { passive: true });
+
+// ---------- chizish ----------
+function table(t, head, rows) { const tr = (L, tag) => { const r = el('tr'); r.append(...L.map((x) => el(tag, '', x))); return r; }, H = el('thead'), B = el('tbody'); H.append(tr(head, 'th')); B.append(...rows.map((r) => tr(r, 'td'))); t.replaceChildren(H, B); }
+function draw() {
+  hide(); const to = data.today, span = +picked('span'), first = Math.min(to, ...Object.keys(data.days).map(Number)), from = span ? to - span + 1 : first, s = sum(from, to), n = s.open || 0, [b, all] = back(from, to);
+  $('few').hidden = n >= 50; $('few').textContent = n ? `Hozircha ${num(n)} ta kirish. Foizlar 50 tadan keyin ishonchliroq bo‘ladi.` : 'Bu davrda hali kirish yo‘q. O‘yin ochilishi bilan sonlar shu yerda ko‘rinadi.'; for (const id of ['kpi', 'placeF', 'dayF', 'fpsF']) $(id).hidden = !n; if (!n) return;
+  $('kpi').replaceChildren(...[
+    ['Kirdi', num(n), `${num(s.new)} tasi birinchi marta`], ['Jang boshladi', pct(s.start, n), `${num(s.start)} ta kirishda`], ['1 daqiqa jang qildi', pct(s.min, n), 'kuchli o‘yinlarda 80%+'],
+    ['O‘rtacha vaqt', s.start ? time((s.sec || 0) / s.start) : '\u2013', 'kuchli o‘yinlarda 10+ daqiqa'], ['Ertasiga qaytdi', pct(b, all), all ? 'kuchli o‘yinlarda 10\u201315%' : 'birinchi kirishdan 2 kun keyin ko‘rinadi'],
+  ].map(([k, v, t]) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v), el('dd', 'sub', t)); return d; }));
+  places(s, n); days(from, to); fps(from, to);
+}
+function places(s, n) {
+  const L = [...new Set(Object.keys(s).filter((k) => /^(at|in):/.test(k)).map((k) => k.slice(3)))].sort((a, b) => rank(a) - rank(b)).map((p) => ({ name: place(p), left: s['at:' + p] || 0, came: Math.max(s['in:' + p] || 0, s['at:' + p] || 0) })), lost = n - L.reduce((a, x) => a + x.left, 0); if (lost > 0) L.push({ name: 'Hozir o‘ynayapti yoki izsiz yopilgan', left: lost });
+  const max = Math.max(1, ...L.map((x) => x.left)), hot = L.filter((x) => x.came && x.left).sort((a, b) => b.left - a.left)[0], share = (x) => (x.came ? pct(x.left, x.came) : '\u2013'); $('placeS').textContent = hot ? `Eng ko‘pi: ${hot.name}, hamma kirishlarning ${pct(hot.left, n).replace('%', ' foizi')}` : 'Hali hech kim chiqib ketmagan';
+  $('bars').replaceChildren(...L.filter((x) => x.left).map((x) => { const li = el('li', x === hot ? 'hot' : ''), d = el('div'), i = el('i'); i.style.setProperty('--v', x.left / max); d.append(i, el('b', '', num(x.left))); li.append(el('span', '', x.name), d); li.tabIndex = 0; hint(li, x.name, [...(x.came ? [['Yetib keldi', num(x.came)]] : []), ['Shu yerda chiqib ketdi', num(x.left)], ...(x.came ? [['Yetib kelganlardan', share(x)]] : [])]); return li; }));
+  table($('placeT'), ['Joy', 'Yetib keldi', 'Chiqib ketdi', 'Ulushi'], L.map((x) => [x.name, x.came ? num(x.came) : '\u2013', num(x.left), share(x)]));
+}
+function days(from, to) {
+  const n = to - from + 1, g = n <= 35 ? 1 : n <= 250 ? 7 : 30, L = []; for (let e = to; e >= from; e -= g) L.unshift([Math.max(from, e - g + 1), e]);
+  const S = L.map(([a, b]) => sum(a, b)), top = Math.max(1, ...S.map((s) => s.open || 0)); let step = 1; for (let k = 1; top / step > 4; k *= 10) for (const m of [1, 2, 5]) if (top / step > 4) step = m * k; const max = Math.ceil(top / step) * step, P = $('plot'), every = Math.ceil(L.length / (innerWidth < 760 ? 4 : 7)), title = ([a, b]) => (a === b ? date(a) : `${date(a)} \u2013 ${date(b)}`), hi = S.findIndex((s) => s.open === top);
+  $('dayH').textContent = { 1: 'Kunlar', 7: 'Haftalar', 30: '30 kunliklar' }[g] + ' bo‘yicha kirishlar'; $('dayS').textContent = hi < 0 ? '' : `Eng ko‘pi: ${title(L[hi])}, ${num(top)} ta`; P.replaceChildren();
+  for (let v = 0; v <= max; v += step) { const h = el('hr'), t = el('span', 'tick', num(v)); h.style.bottom = t.style.bottom = (v / max) * 100 + '%'; P.append(h, t); }
+  S.forEach((s, i) => { const c = el('div', 'col'), f = el('i'); f.style.height = ((s.open || 0) / max) * 100 + '%'; c.append(f); if ((L.length - 1 - i) % every === 0) c.append(el('small', '', date(L[i][0]))); c.tabIndex = i === L.length - 1 ? 0 : -1; hint(c, title(L[i]), [['Kirdi', num(s.open)], ['Birinchi marta', num(s.new)], ['Jang boshladi', num(s.start)]]); P.append(c); });
+  table($('dayT'), [{ 1: 'Kun', 7: 'Hafta', 30: '30 kun' }[g], 'Kirdi', 'Birinchi marta', 'Jang boshladi', '1 daqiqa', 'O‘rtacha vaqt', 'Ertasiga qaytdi'], S.map((s, i) => { const [b, all] = back(...L[i]); return [title(L[i]), num(s.open), num(s.new), num(s.start), num(s.min), s.start ? time((s.sec || 0) / s.start) : '\u2013', pct(b, all)]; }).filter((r, i) => S[i].open).reverse());
+}
+$('plot').onkeydown = (e) => { const d = { ArrowLeft: 'previousElementSibling', ArrowRight: 'nextElementSibling' }[e.key], c = d && document.activeElement[d]; if (c?.classList.contains('col')) { e.preventDefault(); c.focus(); } };
+/** Har darajaning rangi bilan birga shakli ham bor: doira, uchburchak, kvadrat */
+const RATE = [['fps2', 'Silliq, 50 va undan ko‘p', '--good', 'M6.5 0a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13'], ['fps1', 'O‘rtacha, 30\u201349', '--mid', 'M6.5 0L13 12H0z'], ['fps0', 'Sekin, 30 dan kam', '--bad', 'M1 1h11v11H1z']];
+function fps(from, to) {
+  $('fps').replaceChildren(...[...picked('dev')].map((x) => {
+    const s = sum(from, to, x), n = RATE.reduce((a, r) => a + (s[r[0]] || 0), 0), b = el('div'); b.append(el('h3', '', x === 'p' ? 'Telefonda' : 'Kompyuterda')); if (!n) { b.append(el('p', 'sub', 'Hali son yo‘q')); return b; }
+    const g = el('div', 'seg'), u = el('ul'); g.setAttribute('aria-hidden', 'true');
+    for (const [k, name, c, d] of RATE) { const li = el('li'), v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); li.style.setProperty('--c', `var(${c})`); v.setAttribute('viewBox', '0 0 13 13'); v.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); v.append(p); li.append(v, name, el('b', '', pct(s[k], n))); u.append(li); if (s[k]) { const i = el('i'); i.style.cssText = `flex: ${s[k]}; --c: var(${c})`; g.append(i); } }
+    b.append(g, u); return b;
+  }));
+}
+
+// ---------- kirish ----------
+function door(text = '') { $('all').hidden = true; $('door-m').hidden = false; $('msg').textContent = text; $('k').focus(); }
+async function load() {
+  if (!key) { door(); return; } document.body.classList.add('busy');
+  try {
+    const r = await fetch('/natija/son', { headers: { Authorization: 'Bearer ' + encodeURIComponent(key) } });
+    if (r.status === 403) { mem.set(key = null); door('Kalit to‘g‘ri kelmadi.'); return; } if (r.status === 503) { door('Serverga hali kalit qo‘yilmagan: npx wrangler secret put STATS_KEY'); return; } if (!r.ok) throw new Error(r.status);
+    data = await r.json(); mem.set(key); $('door-m').hidden = true; $('all').hidden = false; draw();
+  } catch (e) { console.error(e); if (data) { $('few').hidden = false; $('few').textContent = 'Yangilab bo‘lmadi, eski sonlar ko‘rinib turibdi. Internetni tekshirib, yana urinib ko‘ring.'; } else door('Server javob bermadi. Internetni tekshirib, yana urinib ko‘ring.'); } finally { document.body.classList.remove('busy'); }
+}
+$('door').onsubmit = (e) => { e.preventDefault(); key = $('k').value.trim(); $('k').value = ''; load(); }; $('again').onclick = load; $('out').onclick = () => { mem.set(key = data = null); door(); };
+for (const i of document.querySelectorAll('.pick input')) i.onchange = draw; addEventListener('resize', () => { if (data && !$('all').hidden) draw(); }); load();
+</script>
+</body>
+</html>

@@ -38,11 +38,13 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/duel.js | Jang (1x1 dan 4x4 gacha): jamoalar, raundlar, vaqt, hisob, raqib uzilganda 30 soniya kutish |
 | src/mate.js | Sherik yoki raqibning ko'rinishi, harakati va tegish nuqtalari |
 | src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif (levelning nomi bilan) |
+| src/stats.js | O'lchov: kirdi, jang boshladi, qayerda chiqib ketdi (pastda "O'lchov" bo'limi) |
 | server/ | Xona serveri (Cloudflare Worker): xabar uzatadi, 1x1, 2x2, 3x3, 4x4 uchun raqib topadi, do'stlar ro'yxatini saqlaydi |
+| server/count.js, stats.js, stats.html | O'lchov qoidalari, kunlik daftar va natijalar sahifasi |
 | src/i18n.js, lang.js | Tilni tanlash va tarjimalar |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
 | sim.js, simnet.js, shots.js | Sinov boti, bitta sahifada bir nechta onlayn o'yinchi, ko'rinishlarni rasmga yig'ish (yig'maga kirmaydi) |
-| levels.test.js, progress.test.js, lesson.test.js | Level ma'lumoti, yutuqlar va o'rgatish testi: `node --test` |
+| levels.test.js, progress.test.js, lesson.test.js, stats.test.js | Level ma'lumoti, yutuqlar, o'rgatish va o'lchov testi: `node --test` |
 
 ## Tillar
 
@@ -64,3 +66,17 @@ Hozirgi server: `mashgulot.ipage-uz.workers.dev`. `server/worker.js` o'zgarsa, `
 4. Shu manzilni `src/net.js` dagi `LIVE` ga `wss://` bilan yozing. `LIVE` bo'sh bo'lsa, saytda "Onlayn" tugmasi ko'rinmaydi.
 
 O'yin boshqa saytdan ochilsa, manzilini `server/wrangler.toml` dagi `ORIGINS` ga qo'shing.
+
+## O'lchov
+
+Serverda faqat kunlik umumiy sonlar turadi: nechta kirish va nechtasi birinchi marta, nechtasi jang boshladi, nechtasi 1 daqiqa jang qildi, jang vaqti, ertasiga qaytganlar, qaysi joyda chiqib ketilgani va tasvir tezligi. Hammasi telefon va kompyuter uchun alohida. Ism, IP manzil, joylashuv yoki qurilma raqami yozilmaydi, cookie yo'q. O'yinchining birinchi kirgan kuni faqat o'z brauzerida turadi, serverga "birinchi marta" yoki "ertasiga qaytdi" degan belgining o'zi boradi. Fayldan ochilgan o'yin hech narsa yubormaydi.
+
+Natijalar: https://mashgulot.ipage-uz.workers.dev/natija, kalit bilan ochiladi. Kalit faqat Cloudflare'da turadi, faylga yozilmaydi. Yoqish (`server` papkasida):
+
+1. `npm run deploy`.
+2. `npx wrangler secret put STATS_KEY`: so'raganda uzun kalit o'ylab topib yozing, sahifaga ham shu bilan kirasiz. Kalitni almashtirish ham shu buyruq bilan.
+3. Shundan keyin saytni yangilang.
+
+O'zingizning kirishlaringiz sanalmasin desangiz, o'yinni har bir qurilmada bir marta `?sanoq=0` bilan oching: menyuda "bu qurilma sanalmaydi" deb yozib turadi. `?sanoq=1` uni qaytaradi.
+
+Kompyuterda sinash: ikkala `npm run dev` yurganda sonlar http://localhost:8787/natija da, kaliti `sinov`. Bir tashrifdan odatda 2 ta xabar ketadi. Server kuniga 40 000 tadan ortig'ini yozmaydi (`LIMIT`), chunki Cloudflare'ning bepul chegarasi onlayn o'yinga ham kerak.
