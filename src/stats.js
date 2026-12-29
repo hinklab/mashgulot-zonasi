@@ -49,10 +49,12 @@ export class Stats {
   }
 }
 
+/** Hech narsa yozmaydigan xotira. Portalda (CrazyGames) o'lchov o'yinchining brauzeriga iz qoldirmaydi: tashrif sahifa ochiq turguncha esda turadi, "birinchi marta" va "ertasiga qaytdi" sanalmaydi, ularni portalning o'zi ko'rsatadi */
+export const NOWHERE = { get: (k, d) => d, set: () => true };
 /** Sanashni boshlaydi. ?sanoq=0 bilan ochilgan qurilma (o'yin egasiniki) sanalmaydi, ?sanoq=1 uni qaytaradi. server bo'sh bo'lsa (fayldan ochilgan o'yin), hech narsa yuborilmaydi */
-export function startStats(store, server) {
+export function startStats(store, server, portal = false) {
   const q = new URLSearchParams(location.search).get('sanoq'), url = server.replace(/^ws/, 'http') + '/son'; if (q) store.set('sanoq', q !== '0');
-  const S = new Stats(store, (m) => navigator.sendBeacon?.(url, JSON.stringify(m)), { phone: matchMedia('(pointer: coarse)').matches, old: ['progress', 'best', 'lesson', 'settings', 'name'].some((k) => store.get(k, null) !== null) });
+  const S = new Stats(portal ? NOWHERE : store, (m) => navigator.sendBeacon?.(url, JSON.stringify(m)), { phone: matchMedia('(pointer: coarse)').matches, old: portal || ['progress', 'best', 'lesson', 'settings', 'name'].some((k) => store.get(k, null) !== null) });
   if (!server || navigator.webdriver || !store.get('sanoq', true)) return S;
   if (!document.hidden) S.show(); setInterval(() => S.look(), 1000); addEventListener('pagehide', () => S.hide()); document.addEventListener('visibilitychange', () => (document.hidden ? S.hide() : S.show())); return S;
 }

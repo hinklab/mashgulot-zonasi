@@ -1,7 +1,7 @@
 // O'lchov: node --test stats.test.js. O'yindan ketgan xabarlar serverning o'z tekshiruvidan (server/count.js) o'tib, kunlik daftarga yig'iladi
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Stats, dayOf } from './src/stats.js';
+import { NOWHERE, Stats, dayOf, startStats } from './src/stats.js';
 import * as server from './server/count.js';
 
 const MIN = 60e3, DAY = 864e5, T0 = Date.UTC(2026, 11, 28, 7);        // Toshkentda dushanba, soat 12
@@ -50,6 +50,17 @@ test('ertasiga qaytgani bir marta sanaladi, indiniga qaytgani sanalmaydi', () =>
   const late = make().load().hide(); late.t += 2 * DAY; late.load().hide(); assert.equal(late.day().back, undefined);
 });
 test('o\u2018lchovdan oldin ham o\u2018ynagan odam yangi emas', () => { const w = make({ old: true }).load().hide(); assert.equal(w.day().new, undefined); w.t += DAY; w.load().hide(); assert.deepEqual([w.day().open, w.day().back], [1, undefined]); });
+test('portalda o\u2018yinchining brauzeriga hech narsa yozilmaydi', () => {
+  const w = make({ store: NOWHERE, old: true }).load().ready(); w.level(1).run(20).hide(); w.back(5 * MIN).run(1).hide(); assert.deepEqual([w.day().open, w.day().start], [1, 1], 'sahifa ochiq turguncha bitta tashrif');
+  w.t += DAY; w.load().hide(); assert.deepEqual([w.day().open, w.day().new, w.day().back], [1, undefined, undefined], 'kecha kirgan odamni tanib bo\u2018lmaydi');
+  /** Sahifani brauzersiz ochadi. Qaytaradi: xotiraga yozilgan kalitlar, xabar ketgan manzil va xabar */
+  const open = (portal) => {
+    const wrote = [], sent = [], fake = { location: { search: '' }, navigator: { sendBeacon: (u, m) => !!sent.push(u, JSON.parse(m).k) }, matchMedia: () => ({ matches: true }), document: { hidden: false, addEventListener() {} }, addEventListener() {}, setInterval: () => 0 };
+    const was = Object.keys(fake).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]); for (const k in fake) Object.defineProperty(globalThis, k, { value: fake[k], configurable: true });
+    try { startStats({ get: (k, d) => d, set: (k) => !!wrote.push(k) }, 'wss://server.example', portal); } finally { for (const [k, d] of was) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } return [wrote, ...sent];
+  };
+  assert.deepEqual(open(true), [[], 'https://server.example/son', { open: 1 }]); assert.deepEqual(open(false), [['stat'], 'https://server.example/son', { open: 1, new: 1 }]);
+});
 test('kun yarim tunda emas, tashrif boshlangan kunga yoziladi', () => {
   const w = make(); w.t = Date.UTC(2026, 11, 28, 18, 55); const t = w.t; w.load().ready(); w.level(1).run(600).hide(); assert.notEqual(dayOf(w.t), dayOf(t)); assert.equal(w.day(t)['at:1.1'], 1); assert.deepEqual(w.day(), {});
 });

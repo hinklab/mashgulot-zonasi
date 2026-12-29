@@ -19,6 +19,7 @@ import { Campaign } from './campaign.js';
 import { LEVELS } from './levels.js';
 import { Progress } from './progress.js';
 import { startStats } from './stats.js';
+import { PORTAL } from './portal.js';
 import { buildTunnel } from './tunnel.js';
 import { levelOf, applyLevel, lighten, FpsMeter } from './quality.js';
 import { Touch } from './touch.js';
@@ -29,7 +30,7 @@ import { Builder, detail, V, rand, pick, clamp, rbox, torus, damp } from './util
 const WAVES = [{ runner: 12 }, { runner: 12, shooter: 8 }, { runner: 13, shooter: 8, drone: 8 }, { runner: 16, shooter: 11, drone: 10 }, { boss: 1, runner: 6, drone: 4 }];
 const NAMES = { runner: tr('Yuguruvchi robot'), shooter: tr('Otuvchi robot'), drone: tr('Dron'), boss: tr('BOSS'), guard: tr('Qalqonli robot'), bomber: tr('Portlovchi robot') };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('shoxli-ovchi:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('shoxli-ovchi:' + k, JSON.stringify(v)); return true; } catch { return false; /* xotira yopiq bo'lsa ham o'yin ishlaydi */ } } };
-const stats = startStats(store, SERVER);        // o'yin qurilishidan oldin: ocha olmaganlar ham sanalsin
+const stats = startStats(store, SERVER, PORTAL);        // o'yin qurilishidan oldin: ocha olmaganlar ham sanalsin
 const DEFAULTS = { quality: 'auto', fps: false, sens: 1, gyro: GYRO_MODE, gsens: 1.5, vol: 0.7, assist: true, full: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 const SRC = ['enemy', 'boom', 'player', 'barrel'], COL = ['fire', 'blue'];
 const _d = V(), _a = V(), _b = V(), _c = V();
@@ -120,7 +121,7 @@ class Game {
   lock() { if (this.touch.on) return; try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => this.#hint()); } catch { /* qulf bo'lmasa ham sichqoncha ishlaydi */ } }
   /** To'liq ekran: brauzer buni faqat bosishdan keyin ruxsat etadi, shuning uchun telefonda har bosishda tekshiriladi */
   async full() {
-    if (!this.settings.full || document.fullscreenElement || !document.fullscreenEnabled) return;
+    if (PORTAL || !this.settings.full || document.fullscreenElement || !document.fullscreenEnabled) return;
     try {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
       if (this.touch.on) await screen.orientation?.lock?.('landscape');
@@ -146,12 +147,12 @@ class Game {
     addEventListener('mouseup', (e) => { if (e.button === 0) I.fire = false; if (e.button === 2) I.aim = false; }); addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('blur', () => { this.#clearInput(); this.pause(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); this.net.away(document.hidden); });
     addEventListener('keydown', (e) => {
       if (this.state !== 'play') { this.scr.key(e); return; } if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'KeyC', 'KeyQ', 'KeyR'].includes(e.code) || (e.ctrlKey && !e.shiftKey)) e.preventDefault(); if (e.repeat) return; this.keys[e.code] = true;
-      if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyX') I.coverPressed = true; if (e.code === 'Space') I.jumpPressed = true; if (e.code === 'KeyC') I.rollPressed = true; if (e.code === 'KeyR') I.reloadPressed = true; if (e.code === 'KeyQ') I.spearPressed = true; const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) I.weapon = n[1] - 1; if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
+      if (e.code === 'KeyX' || (!PORTAL && (e.code === 'ControlLeft' || e.code === 'ControlRight'))) I.coverPressed = true; if (e.code === 'Space') I.jumpPressed = true; if (e.code === 'KeyC') I.rollPressed = true; if (e.code === 'KeyR') I.reloadPressed = true; if (e.code === 'KeyQ') I.spearPressed = true; const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) I.weapon = n[1] - 1; if (e.code === 'Escape' || e.code === 'KeyP') this.pause();
     });
     // Ctrl bosib turganda W bosilsa, brauzer sahifani yopib qo'ymasin: to'liq ekranda tugmalar o'yinga beriladi, boshqa payt so'raladi
     document.addEventListener('fullscreenchange', () => { const k = navigator.keyboard; if (document.fullscreenElement) k?.lock?.(['ControlLeft', 'ControlRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyQ', 'KeyC'])?.catch?.(() => {}); else k?.unlock?.(); });
     addEventListener('beforeunload', (e) => { if (this.state === 'play' && !this.touch.on && (this.keys.ControlLeft || this.keys.ControlRight)) e.preventDefault(); });
-    addEventListener('wheel', (e) => { if (this.state === 'play' && !this.touch.on && e.deltaY) I.cycle = Math.sign(e.deltaY); }, { passive: true });
+    el.addEventListener('wheel', (e) => { if (this.state !== 'play' || this.touch.on) return; e.preventDefault(); if (e.deltaY) I.cycle = Math.sign(e.deltaY); }, { passive: false });        // o'yin boshqa sayt ichida ochilganda qurol almashtirish o'sha sahifani surib yubormasin
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
   }
   resize() { const { clientWidth: w, clientHeight: h } = document.documentElement; this.hold = !!this.touch?.on && h > w && w < 700; this.touch?.pad.apply(); this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h); this.post.size(w * this.pr, h * this.pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.pm.uniforms.h.value = h * this.pr * 0.9; if (this.world.halos) this.world.halos.uniforms.h.value = h * this.pr * 0.9; }

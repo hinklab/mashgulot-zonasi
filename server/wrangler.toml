@@ -5,8 +5,8 @@ compatibility_date = "2026-01-01"
 send_metrics = false
 
 [vars]
-# Faqat shu manzillardan ochilgan o'yin ulanadi. Natijalar sahifasining kaliti bu yerga yozilmaydi: npx wrangler secret put STATS_KEY
-ORIGINS = "https://hinklab.github.io,http://localhost:5173"
+# Faqat shu manzillardan ochilgan o'yin ulanadi, * - saytning hamma bo'limlari (server/origin.js). Natijalar sahifasining kaliti bu yerga yozilmaydi: npx wrangler secret put STATS_KEY
+ORIGINS = "https://hinklab.github.io,https://crazygames.com,https://*.crazygames.com,http://localhost:5173"
 
 [[durable_objects.bindings]]
 name = "ROOMS"

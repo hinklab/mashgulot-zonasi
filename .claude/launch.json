@@ -1,4 +1,5 @@
 { "version": "0.0.1", "configurations": [
   { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 },
+  { "name": "portal", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--mode", "portal"], "port": 5173 },
   { "name": "server", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "server", "run", "dev"], "port": 8787 }
 ] }

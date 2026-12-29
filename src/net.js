@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr, named, NO_NAME } from './i18n.js';
 import * as THREE from 'three';
 import { Enemy, TYPES } from './enemies.js';
 import { Mate, pack } from './mate.js';
@@ -21,7 +21,7 @@ const mem = { get(k) { try { return sessionStorage.getItem('mz:' + k); } catch {
  * Xabar: [vaqt, o'yinchi, hodisalar, dunyo?, robotlar?]
  */
 export class Net {
-  constructor(g) { this.g = g; this.on = false; this.over = false; this.room = null; this.slot = 0; this.host = true; this.mates = new Map(); this.out = []; this.sendT = 0; this.left = 0; this.rev = 0; this.W = null; this.ws = null; this.code = ''; this.opN = 0; this.seek = false; this.endT = 0; this.nx = null; this.pid = mem.get('pid') || crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); mem.set('pid', this.pid); this.pingAt = this.seen = 0; setInterval(() => this.#alive(), 2000); }
+  constructor(g) { this.g = g; this.on = false; this.over = false; this.room = null; this.slot = 0; this.host = true; this.mates = new Map(); this.out = []; this.sendT = 0; this.left = 0; this.rev = 0; this.W = null; this.ws = null; this.code = ''; this.opN = 0; this.seek = false; this.anon = false; this.endT = 0; this.nx = null; this.pid = mem.get('pid') || crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); mem.set('pid', this.pid); this.pingAt = this.seen = 0; setInterval(() => this.#alive(), 2000); }
   get ready() { return !!SERVER; }
   /** Robotlar tanlashi mumkin bo'lgan o'yinchilar */
   team() { const P = this.g.player; if (!this.on) return [P]; const L = [P]; for (const m of this.mates.values()) if (m.live && !m.away) L.push(m); return L; }
@@ -67,7 +67,7 @@ export class Net {
       ws.onmessage = ({ data: s }) => {
         if (id !== this.opN) { ws.close(); done('net'); return; }
         this.seen = performance.now(); if (s === 'q') return; if (s[0] !== '{') { if (this.ws === ws) this.#take(+s[0], JSON.parse(s.slice(1))); return; }
-        const m = JSON.parse(s); if (m.c === 'dup') { if (this.ws === ws) this.leave(tr('O\u2018yin boshqa oynada ochildi.')); return; } if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; if (/^\d/.test(code)) history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
+        const m = JSON.parse(s); if (m.c === 'dup') { if (this.ws === ws) this.leave(tr('O\u2018yin boshqa oynada ochildi.')); return; } if (m.c === 'err') done(m.e); else if (m.c === 'room') { if (!ok) this.anon = name !== NO_NAME && m.list.find((x) => x.s === m.you)?.n === NO_NAME; for (const x of [...m.list, ...(m.all || [])]) x.n = named(x.n); if (!ok) { ok = true; this.pingAt = 0; this.ws = ws; this.code = code; this.me = name; if (/^\d/.test(code)) history.replaceState(null, '', '#xona=' + code); done(''); } if (this.ws === ws) this.#room(m); }
       };
       ws.onclose = () => { if (!ok) done('net'); else if (this.ws === ws) { this.ws = null; this.#again(); } };
     });

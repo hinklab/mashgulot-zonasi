@@ -4,6 +4,7 @@ import { WINS } from './duel.js';
 import { WEAPONS } from './weapons.js';
 import { SOON, levelTitle } from './levels.js';
 import { Lesson } from './lesson.js';
+import { PORTAL, share, sharing } from './portal.js';
 const $ = (id) => document.getElementById(id);
 const num = (n) => Math.round(n).toLocaleString(LOCALE);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
@@ -23,13 +24,13 @@ const svg = (d, cls) => { const v = document.createElementNS('http://www.w3.org/
 const stars = (n, fresh) => { const b = el('span', 'stars' + (fresh ? ' fresh' : '')); b.setAttribute('role', 'img'); b.setAttribute('aria-label', tr`3 yulduzdan ${n} tasi`); b.append(...[0, 1, 2].map((i) => svg('M12 2.6l2.9 6.1l6.6.9l-4.8 4.6l1.2 6.6L12 17.6l-5.9 3.2l1.2-6.6L2.500 9.600l6.600-.9z', i < n ? 'on' : ''))); return b; };
 const lock = () => svg('M7 10.500V8a5 5 0 0 1 10 0v2.500M5.500 10.500h13v9.500h-13zM12 14v2.500', 'lock');
 const NEXT = { 2: tr('otuvchi robotlar qo\u2018shiladi'), 3: tr('dronlar qo\u2018shiladi'), 4: tr('dushmanlar yanada ko\u2018p'), 5: tr('oxirgi jang, boss keladi') };
-const SCREENS = ['menu', 'coop', 'friends', 'settings', 'layout', 'confirm', 'paused', 'levels', 'upgrade', 'end'];
+const SCREENS = ['menu', 'privacy', 'coop', 'friends', 'settings', 'layout', 'confirm', 'paused', 'levels', 'upgrade', 'end'];
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 /** Jangdan tashqari ekranlar: menyu, sozlamalar, pauza, tasdiqlash, kuchaytirish, natija */
 export class Screens {
   constructor(g) {
-    this.g = g; this.name = ''; this.safeT = 0; this.back = null;
+    this.g = g; this.name = ''; this.safeT = 0; this.back = null; document.body.classList.toggle('portal', PORTAL);
     const on = (id, f) => { $(id).onclick = f; };
     on('play', () => this.play()); on('lvBack', () => this.show('menu', $('play'))); on('lvPick', () => g.claim(() => this.levels())); on('next', () => (g.prog.owed ? g.claim((u) => { this.#after(u); this.show('end'); }) : g.net.room ? g.net.next(this.#nextLv()) : g.open(this.#nextLv()))); on('resume', () => { g.gyro.ask(); g.resume(); }); on('train', () => { g.gyro.ask(); g.start('range'); }); on('again', () => { if (!g.net.room) { g.again(); return; } const d = g.net.duel; g.toLobby(); if (d) g.net.ready(true); }); on('tomenu', () => { const c = g.camp && !g.net.room; g.toMenu(); if (c) this.levels(); });
     on('mset', () => this.settings()); on('pset', () => this.settings()); on('sback', () => this.close()); on('layB', () => { $('turnB').textContent = tr('Orqaga'); g.touch.pad.open(); this.show('layout'); }); on('layOk', () => this.arranged()); on('cno', () => this.close());
@@ -42,6 +43,7 @@ export class Screens {
     });
     // Til: almashtirilganda sahifa qayta ochiladi, shuning uchun faqat bosh menyuda
     $('langs').append(...Object.entries(LANGS).map(([id, name]) => { const b = el('button', id === lang ? 'on' : ''); b.append(el('span', '', name), el('abbr', '', SHORT[id])); b.lang = id; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', id === lang); b.onclick = () => setLang(id); return b; }));
+    on('privB', () => this.show('privacy')); on('prBack', () => this.show('menu', $('privB')));
     // Sheriklar rejimi
     $('coopB').hidden = !g.net.ready; on('coopB', () => this.coop()); on('coBack', () => { if (g.net.seek) { g.net.cancel(); g.net.leave(); this.lobby(); this.#at($('coFindB')); return; } const r = g.net.room; g.net.cancel(); g.net.leave(); if (r) { this.coop(); return; } this.show('menu', $('coopB')); });
     on('coStart', () => { const n = g.net, r = n.room; if (!n.duel) n.start(); else if (n.quick && r.list.length < 2) { n.leave(); this.#find(); } else n.ready(!r.list.find((x) => x.s === r.you).r); });
@@ -97,22 +99,22 @@ export class Screens {
   }
   async #enter(f) {
     const n = $('coName').value.trim() || this.g.name || tr('O\u2018yinchi'), B = [$('coNew'), $('coJoin'), $('coFindB')]; this.g.setName(n); this.g.audio.init(); B.forEach((b) => (b.disabled = true)); this.#say(tr('Ulanmoqda\u2026'));
-    const p = f(n); if (this.g.net.seek) this.#say(''); const e = await p; B.forEach((b) => (b.disabled = false)); if (this.name !== 'coop') return e; if (e) this.#say(e, true); else if (e === null) this.#say(''); else this.lobby(); return e;
+    const p = f(n); if (this.g.net.seek) this.#say(''); const e = await p; B.forEach((b) => (b.disabled = false)); if (this.name !== 'coop') return e; if (e) this.#say(e, true); else if (e === null) this.#say(''); else this.lobby(this.g.net.anon ? tr('Bu ism mos kelmadi, boshqalar sizni \u201cO\u2018yinchi\u201d deb ko\u2018radi.') : undefined); return e;
   }
   #say(t, bad) { $('coMsg').textContent = t; $('coMsg').className = bad ? 'bad' : ''; }
   async #share() {
-    const r = this.g.net.room; if (!r) return; const url = `${location.origin}${location.pathname}#xona=${r.code}`;
-    try { if (this.g.touch.on && navigator.share) await navigator.share({ title: 'Mashg\u2018ulot Zonasi', text: tr`Xonamga kiring. ${r.lv ? levelTitle(r.lv) + '. ' : ''}Kod: ${r.code}`, url }); else { await navigator.clipboard.writeText(url); this.#say(tr('Havola nusxalandi. Uni do\u2018stingizga yuboring.')); } } catch (e) { if (e?.name !== 'AbortError') this.#say(tr`Nusxalab bo\u2018lmadi. Kodni ayting: ${r.code}`, true); }
+    const r = this.g.net.room; if (r) await share(this.g, { hash: 'xona=' + r.code, code: r.code, text: tr`Xonamga kiring. ${r.lv ? levelTitle(r.lv) + '. ' : ''}Kod: ${r.code}` }, (t, bad) => this.#say(t, bad));
   }
+  get #linkText() { return PORTAL ? tr('Kodni nusxalash') : sharing(this.g) ? tr('Havolani yuborish') : tr('Havolani nusxalash'); }
   /** Xona holati o'zgardi */
   lobby(text) {
     this.g.pals?.render(); if (this.name === 'end' && this.g.camp && this.g.net.room) this.#after();        // egalik natija oynasi ochiqligida o'tgan bo'lishi mumkin
     const N = this.g.net, seek = N.seek && !(N.room?.list.length >= this.g.lastSize * 2), r = seek ? null : N.room, was = !$('coRoom').hidden, D = this.mode === 'duel'; $('coForm').hidden = !!r || seek; $('coFind').hidden = !seek; $('coRoom').hidden = !r; $('coBack').textContent = seek ? tr('Bekor qilish') : r ? tr('Xonadan chiqish') : tr('Orqaga');
     $('coT').textContent = r ? (N.duel ? tr('Raqiblarga qarshi') : tr('Sheriklar bilan')) : tr('Onlayn o\u2018yin'); if (seek && this.name === 'coop') this.#at($('coBack'));
     if (!r) { $('coKo').textContent = D ? tr`Robotsiz, 1x1 dan 4x4 gacha. ${WINS} raund yutgan jamoa g\u2018olib bo\u2018ladi.` : tr('4 kishigacha birga level o\u2018tasiz. Levelni xona ochgan odam tanlaydi.'); $('coFindB').hidden = $('coSize').hidden = !D; $('coFindB').textContent = tr`Raqib topish: ${this.g.lastSize}x${this.g.lastSize}`; $('coNew').classList.toggle('main', !D); $('coActs').classList.toggle('two', D); return; } $('coLv').hidden = N.duel; if (N.duel) { this.#duelRoom(r, text, was); return; } this.#pickLevel(r); $('coNum').parentNode.hidden = $('coList').hidden = false; $('coTeams').hidden = $('coSwap').hidden = true; $('coGo').className = ''; const lead = N.own, n = r.list.length, busy = r.list.some((x) => x.b && x.s !== r.you);
-    $('coNum').textContent = r.code; $('coLink').textContent = this.g.touch.on && navigator.share ? tr('Havolani yuborish') : tr('Havolani nusxalash');
+    $('coNum').textContent = r.code; $('coLink').textContent = this.#linkText;
     $('coList').replaceChildren(...r.list.map((x) => { const li = el('li', '', x.n); li.style.setProperty('--c', COLORS[x.s]); const t = [x.s === r.you ? tr('siz') : '', x.s === (r.own ?? r.host) ? tr('xona egasi') : '', x.b && x.s !== r.you ? tr('natija oynasida') : ''].filter(Boolean).join(', '); if (t) li.append(el('span', '', t)); return li; }));
-    $('coStart').textContent = tr('Boshlash'); $('coStart').hidden = !lead; $('coStart').disabled = n < 2 || r.started; this.#say(text ?? (r.started ? tr('Jang tugashi kutilmoqda.') : lead ? (n < 2 ? tr('Do\u2018stingiz kirishini kuting. Unga kod yoki havolani yuboring.') : N.nx && busy ? tr('Sheriklaringiz qaytishi bilan boshlanadi.') : '') : tr('Xona egasi boshlashini kuting.')));
+    $('coStart').textContent = tr('Boshlash'); $('coStart').hidden = !lead; $('coStart').disabled = n < 2 || r.started; this.#say(text ?? (r.started ? tr('Jang tugashi kutilmoqda.') : lead ? (n < 2 ? (PORTAL ? tr('Do\u2018stingiz kirishini kuting. Unga kodni yuboring.') : tr('Do\u2018stingiz kirishini kuting. Unga kod yoki havolani yuboring.')) : N.nx && busy ? tr('Sheriklaringiz qaytishi bilan boshlanadi.') : '') : tr('Xona egasi boshlashini kuting.')));
     if (this.name === 'coop' && (!was || !$('coop').contains(document.activeElement))) this.#at(lead && n > 1 ? $('coStart') : $('coLink'));
   }
   /** Level tanlash: xona egasida tugmalar, sheriklarda faqat nomi. Kuchi yetmagan odamga vaqtincha nima berilishi shu yerda yoziladi */
@@ -126,11 +128,11 @@ export class Screens {
   /** Jang xonasi: chapda o'z jamoasi, o'ngda raqiblar. Ikkala tomonda odam bo'lib, hamma "Tayyorman" bossa, jang boshlanadi */
   #duelRoom(r, text, was) {
     const N = this.g.net, n = r.list.length, me = r.list.find((x) => x.s === r.you), our = r.list.filter((x) => x.t === me.t), their = r.list.filter((x) => x.t !== me.t), b = $('coStart'), again = N.quick && n < 2, wait = r.list.filter((x) => !x.r && x !== me);
-    $('coNum').parentNode.hidden = N.quick; $('coNum').textContent = r.code; $('coLink').textContent = this.g.touch.on && navigator.share ? tr('Havolani yuborish') : tr('Havolani nusxalash'); $('coList').hidden = true; $('coTeams').hidden = false;
+    $('coNum').parentNode.hidden = N.quick; $('coNum').textContent = r.code; $('coLink').textContent = this.#linkText; $('coList').hidden = true; $('coTeams').hidden = false;
     const fill = (id, L, foe) => $(id).replaceChildren(...(L.length ? L : [null]).map((x) => { if (!x) return el('li', 'none', tr('Hali hech kim yo\u2018q')); const li = el('li'); li.style.setProperty('--c', foe ? FOE : ally(x.s)); li.append(el('b', '', x.n + (x === me ? tr(' (siz)') : '')), el('span', x.r ? 'ok' : '', r.started ? tr('jangda') : x.r ? tr('tayyor') : tr('tayyor emas'))); return li; }));
     $('coOur').textContent = tr`Sizning jamoa: ${our.length}`; $('coTheir').textContent = tr`Raqiblar: ${their.length}`; fill('coA', our); fill('coB', their, true);
     b.hidden = false; b.disabled = r.started || (n < 2 && !again); b.textContent = again ? tr('Yangi raqib topish') : me.r ? tr('Tayyor emasman') : tr('Tayyorman'); const s = $('coSwap'); s.hidden = n < 2; s.disabled = r.started || their.length > 3; $('coGo').className = s.hidden ? '' : 'two';
-    this.#say(text ?? (r.started ? tr('Jang tugashi kutilmoqda.') : again ? (r.size > 1 ? tr('Boshqalar chiqib ketdi.') : tr('Raqib chiqib ketdi.')) : n < 2 ? tr('Do\u2018stlaringiz kirishini kuting. Ularga kod yoki havolani yuboring, 8 kishi sig\u2018adi.') : !their.length ? tr('Raqib jamoada hech kim yo\u2018q. Biringiz jamoani almashtiring.') : !me.r ? tr('Hamma tayyor bo\u2018lsa, jang boshlanadi.') : wait.length === 1 ? tr`${wait[0].n} tayyor bo\u2018lishi kutilmoqda.` : tr`Yana ${wait.length} kishi tayyor bo\u2018lishi kutilmoqda.`));
+    this.#say(text ?? (r.started ? tr('Jang tugashi kutilmoqda.') : again ? (r.size > 1 ? tr('Boshqalar chiqib ketdi.') : tr('Raqib chiqib ketdi.')) : n < 2 ? (PORTAL ? tr('Do\u2018stlaringiz kirishini kuting. Ularga kodni yuboring, 8 kishi sig\u2018adi.') : tr('Do\u2018stlaringiz kirishini kuting. Ularga kod yoki havolani yuboring, 8 kishi sig\u2018adi.')) : !their.length ? tr('Raqib jamoada hech kim yo\u2018q. Biringiz jamoani almashtiring.') : !me.r ? tr('Hamma tayyor bo\u2018lsa, jang boshlanadi.') : wait.length === 1 ? tr`${wait[0].n} tayyor bo\u2018lishi kutilmoqda.` : tr`Yana ${wait.length} kishi tayyor bo\u2018lishi kutilmoqda.`));
     if (this.name === 'coop' && (!was || !$('coop').contains(document.activeElement))) this.#at(b.disabled ? $('coLink') : b);
   }
   confirm(title, yes, f, text = tr('Hozirgi jang va to\u2018plangan ochko saqlanmaydi.')) { $('cD').textContent = text; $('cT').textContent = title; $('cyes').textContent = yes; $('cyes').onclick = () => { this.back = null; f(); }; this.#over('confirm'); }
@@ -138,7 +140,7 @@ export class Screens {
   key(e) {
     const act = document.activeElement, c = e.code;
     if (e.repeat && (c === 'Space' || c === 'Enter')) { e.preventDefault(); return; }
-    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'layout') this.arranged(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); else if (this.name === 'levels') $('lvBack').click(); else if (this.name === 'upgrade' && !$('upLater').hidden) $('upLater').click(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && this.name === 'paused')) { if (e.repeat) return; if (this.name === 'paused') this.g.resume(); else if (this.name === 'settings' || this.name === 'confirm') this.close(); else if (this.name === 'layout') this.arranged(); else if (this.name === 'coop' && !this.g.net.room) $('coBack').click(); else if (this.name === 'friends') $('frBack').click(); else if (this.name === 'privacy') $('prBack').click(); else if (this.name === 'levels') $('lvBack').click(); else if (this.name === 'upgrade' && !$('upLater').hidden) $('upLater').click(); return; }
     const d = this.name === 'upgrade' && /^(?:Digit|Numpad)([123])$/.exec(c); if (d) { if (!this.#guarded()) $('cards').children[d[1] - 1]?.click(); return; }
     // Hech narsa tanlanmagan bo'lsa, Enter ekranning asosiy tugmasini bosadi
     if (c === 'Enter' || c === 'NumpadEnter') { if (!act?.matches('button, input, a')) { const L = this.#list(), b = L.find((x) => 'first' in x.dataset) || L.find((x) => x.classList.contains('main')); if (b && !this.#guarded()) { e.preventDefault(); b.click(); } } return; }

@@ -2,6 +2,7 @@ import { tr, LOCALE } from './i18n.js';
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 import { crowd } from './quality.js';
+import { PORTAL } from './portal.js';
 const $ = (id) => document.getElementById(id);
 const COL = { runner: '#ff6a4a', shooter: '#ff6a4a', drone: '#ffb04a', boss: '#ff2a1a', guard: '#ff5aa0', bomber: '#ffe04a', target: '#ffd0a8' }, DOT = { hp: '#5dffa0', ammo: '#6cb8ff', shield: '#c78bff' };
 
@@ -48,7 +49,7 @@ export class UI {
     this.hpShow = Math.max(0, (this.hpShow || 0) - dt); this.set('arcH', k < 0.5 || this.hpShow > 0 ? 1 : 0, (e, v) => (e.style.opacity = v)); this.set('arcHB', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v)); this.set('arcHG', Math.round(k * 100), (e, v) => (e.style.strokeDashoffset = 100 - v));
     this.set('ring', rl ? Math.round(p.reloadT * 100) : 0, (e, v) => { e.style.strokeDashoffset = 100 - v; }); this.set('crossW', rl, (e, v) => (e.style.opacity = v ? 0 : 1));
     const net = this.g.net, help = net.on && net.helping(), pc = (v) => Math.round(v * 20) * 5 + '%';
-    const eye = this.g.watch, txt = this.g.duel && (p.dead || this.g.duel.still) ? (eye ? tr`Kuzatuv: ${eye.name}` + (this.g.duel.alive[0] < 2 ? '' : this.g.touch.on ? tr(' \u2022 ekranga teging: keyingisi') : tr(' \u2022 chap tugma: keyingisi')) : '') : net.on && p.dead && !this.g.ended && this.g.camp?.phase !== 'fall' ? (net.rev > 0 ? tr`Sherigingiz turg\u2018azmoqda ${pc(net.rev)}` : net.team().length > 1 ? tr('Yiqildingiz. Sherigingiz yoningizga kelsa, turasiz') : tr('Yiqildingiz')) : help ? tr`${help.name} turg\u2018azilmoqda ${pc(help.rev)}` : p.dead || rl ? '' : end ? tr('O\u2018q tugadi') : m <= 0.2 && p.spare ? (this.g.touch.on ? tr('Qayta o\u2018qlang') : tr('R \u2022 qayta o\u2018qlash')) : !p.crouch && !this.g.touch.on ? [p.near ? tr('Ctrl \u2022 panaga berkinish') : '', p.up ? tr('Space \u2022 tirmashish') : ''].filter(Boolean).join('    ') : '', tip = txt || this.g.camp?.hint || '';
+    const eye = this.g.watch, txt = this.g.duel && (p.dead || this.g.duel.still) ? (eye ? tr`Kuzatuv: ${eye.name}` + (this.g.duel.alive[0] < 2 ? '' : this.g.touch.on ? tr(' \u2022 ekranga teging: keyingisi') : tr(' \u2022 chap tugma: keyingisi')) : '') : net.on && p.dead && !this.g.ended && this.g.camp?.phase !== 'fall' ? (net.rev > 0 ? tr`Sherigingiz turg\u2018azmoqda ${pc(net.rev)}` : net.team().length > 1 ? tr('Yiqildingiz. Sherigingiz yoningizga kelsa, turasiz') : tr('Yiqildingiz')) : help ? tr`${help.name} turg\u2018azilmoqda ${pc(help.rev)}` : p.dead || rl ? '' : end ? tr('O\u2018q tugadi') : m <= 0.2 && p.spare ? (this.g.touch.on ? tr('Qayta o\u2018qlang') : tr('R \u2022 qayta o\u2018qlash')) : !p.crouch && !this.g.touch.on ? [p.near ? (PORTAL ? tr('X \u2022 panaga berkinish') : tr('Ctrl \u2022 panaga berkinish')) : '', p.up ? tr('Space \u2022 tirmashish') : ''].filter(Boolean).join('    ') : '', tip = txt || this.g.camp?.hint || '';
     this.set('tc', net.on && p.dead ? 'down' : '', (e, v) => (e.className = v)); this.text('prompt', tip); this.set('promptC', end ? 'warn' : '', (e, v) => (e.className = v)); this.text('hpW', k < 0.3 && !p.dead ? tr('Jon kam') : '');
   }
   /** Qurollar ro'yxati (kompyuter) va almashtirish tugmasi (telefon) */

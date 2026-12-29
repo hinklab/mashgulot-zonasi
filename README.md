@@ -2,7 +2,7 @@
 
 O'ynash: https://hinklab.github.io/mashgulot-zonasi/ (telefon va kompyuterda). Internetsiz: yig'madan keyin `dist/index.html` faylini Chrome yoki Edge'da oching (internet va server kerak emas). Telefonda sensorli boshqaruv o'zi yoqiladi, ekran yotiq ushlanadi.
 
-Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build`.
+Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build`, CrazyGames uchun `npm run build:portal`.
 
 | Fayl | Vazifasi |
 |---|---|
@@ -39,12 +39,14 @@ Ishlab chiqish: `npm install`, keyin `npm run dev`. Yangi yig'ma: `npm run build
 | src/mate.js | Sherik yoki raqibning ko'rinishi, harakati va tegish nuqtalari |
 | src/friends.js | Do'stlar: 8 xonali kod, ro'yxat, kim onlayn, o'yinga taklif (levelning nomi bilan) |
 | src/stats.js | O'lchov: kirdi, jang boshladi, qayerda chiqib ketdi (pastda "O'lchov" bo'limi) |
+| src/portal.js | CrazyGames yig'masining farqlari (pastda shu nomli bo'lim), do'stga havola yoki kod berish |
 | server/ | Xona serveri (Cloudflare Worker): xabar uzatadi, 1x1, 2x2, 3x3, 4x4 uchun raqib topadi, do'stlar ro'yxatini saqlaydi |
+| server/names.js, origin.js | Ismlardagi so'kinish filtri, serverga ulana oladigan saytlar |
 | server/count.js, stats.js, stats.html | O'lchov qoidalari, kunlik daftar va natijalar sahifasi |
 | src/i18n.js, lang.js | Tilni tanlash va tarjimalar |
 | src/effects.js, audio.js | Effektlar, ovoz (chap va o'ng quloqqa ajratilgan) |
 | sim.js, simnet.js, shots.js | Sinov boti, bitta sahifada bir nechta onlayn o'yinchi, ko'rinishlarni rasmga yig'ish (yig'maga kirmaydi) |
-| levels.test.js, progress.test.js, lesson.test.js, stats.test.js | Level ma'lumoti, yutuqlar, o'rgatish va o'lchov testi: `node --test` |
+| levels.test.js, progress.test.js, lesson.test.js, stats.test.js, names.test.js | Level ma'lumoti, yutuqlar, o'rgatish, o'lchov va ismlar testi: `node --test` |
 
 ## Tillar
 
@@ -53,6 +55,17 @@ O'zbekcha, inglizcha va ruscha. Matn kodda o'zbekcha yoziladi: `tr('Pauza')` yok
 ## Havola ko'rinishi
 
 Telegram va boshqa joylarda havola ostida rasm (`public/share.jpg`, 1200x630) va tavsif chiqadi, ular `index.html` boshidagi `og:` teglarida. Boshqa tildagi tavsif uchun alohida manzil bor: `/en/` va `/ru/` (`public/en`, `public/ru`), ular o'yinni shu tilda ochadi. Manzil o'zgarsa, uchala faylda ham almashtiriladi.
+
+## CrazyGames yig'masi
+
+`npm run build:portal` portalga yuklanadigan bitta faylni yasaydi: `dist-portal/index.html`. Kompyuterda ko'rish: `npm run dev -- --mode portal`. Saytdagidan farqi:
+
+- To'liq ekran tugmasi, saytga olib boradigan havola va `og:` teglar yo'q: to'liq ekranni portalning o'zi ochadi. Do'stga havola emas, kod beriladi.
+- Panaga berkinish faqat X bilan: oyna to'liq ekran bo'lmasa, Ctrl+W sahifani yopib yuboradi.
+- Menyuda "Maxfiylik" oynasi bor. O'yin yangi narsani saqlaydigan yoki yuboradigan bo'lsa, shu matn ham o'zgartiriladi.
+- O'lchov o'yinchining brauzeriga hech narsa yozmaydi.
+
+Faqat saytda ko'rinadigan narsaga `index.html` da `web`, faqat portalda ko'rinadiganiga `cg` klassi qo'yiladi, kodda `PORTAL` tekshiriladi.
 
 ## Onlayn server
 
@@ -65,13 +78,15 @@ Hozirgi server: `mashgulot.ipage-uz.workers.dev`. `server/worker.js` o'zgarsa, `
 3. `npm run deploy`: oxirida `https://mashgulot.<nom>.workers.dev` manzili chiqadi.
 4. Shu manzilni `src/net.js` dagi `LIVE` ga `wss://` bilan yozing. `LIVE` bo'sh bo'lsa, saytda "Onlayn" tugmasi ko'rinmaydi.
 
-O'yin boshqa saytdan ochilsa, manzilini `server/wrangler.toml` dagi `ORIGINS` ga qo'shing.
+O'yin boshqa saytdan ochilsa, manzilini `server/wrangler.toml` dagi `ORIGINS` ga qo'shing. `https://*.nom.com` shu saytning hamma bo'limlariga ruxsat beradi, CrazyGames shunday yozilgan.
+
+Ismdagi so'kinishni server ushlaydi (`server/names.js`): bunday odam boshqalarga "O'yinchi" bo'lib ko'rinadi va ekranida shu haqda xabar chiqadi. Ro'yxatga so'z qo'shilgach `node --test names.test.js`: u oddiy ismlar ushlanib qolmasligini ham tekshiradi.
 
 ## O'lchov
 
-Serverda faqat kunlik umumiy sonlar turadi: nechta kirish va nechtasi birinchi marta, nechtasi jang boshladi, nechtasi 1 daqiqa jang qildi, jang vaqti, ertasiga qaytganlar, qaysi joyda chiqib ketilgani va tasvir tezligi. Hammasi telefon va kompyuter uchun alohida. Ism, IP manzil, joylashuv yoki qurilma raqami yozilmaydi, cookie yo'q. O'yinchining birinchi kirgan kuni faqat o'z brauzerida turadi, serverga "birinchi marta" yoki "ertasiga qaytdi" degan belgining o'zi boradi. Fayldan ochilgan o'yin hech narsa yubormaydi.
+Serverda faqat kunlik umumiy sonlar turadi: nechta kirish va nechtasi birinchi marta, nechtasi jang boshladi, nechtasi 1 daqiqa jang qildi, jang vaqti, ertasiga qaytganlar, qaysi joyda chiqib ketilgani va tasvir tezligi. Hammasi telefon va kompyuter uchun alohida. Ism, IP manzil, joylashuv yoki qurilma raqami yozilmaydi, cookie yo'q. O'yinchining birinchi kirgan kuni faqat o'z brauzerida turadi, serverga "birinchi marta" yoki "ertasiga qaytdi" degan belgining o'zi boradi. CrazyGames yig'masi brauzerga ham yozmaydi, shuning uchun unda bu ikkisi sanalmaydi. Fayldan ochilgan o'yin hech narsa yubormaydi.
 
-Natijalar: https://mashgulot.ipage-uz.workers.dev/natija, kalit bilan ochiladi. Kalit faqat Cloudflare'da turadi, faylga yozilmaydi. Yoqish (`server` papkasida):
+Natijalar: https://mashgulot.ipage-uz.workers.dev/natija, kalit bilan ochiladi. Sayt va CrazyGames sonlari alohida yig'iladi, sahifaning tepasida tanlanadi. Kalit faqat Cloudflare'da turadi, faylga yozilmaydi. Yoqish (`server` papkasida):
 
 1. `npm run deploy`.
 2. `npx wrangler secret put STATS_KEY`: so'raganda uzun kalit o'ylab topib yozing, sahifaga ham shu bilan kirasiz. Kalitni almashtirish ham shu buyruq bilan.
@@ -79,4 +94,4 @@ Natijalar: https://mashgulot.ipage-uz.workers.dev/natija, kalit bilan ochiladi. 
 
 O'zingizning kirishlaringiz sanalmasin desangiz, o'yinni har bir qurilmada bir marta `?sanoq=0` bilan oching: menyuda "bu qurilma sanalmaydi" deb yozib turadi. `?sanoq=1` uni qaytaradi.
 
-Kompyuterda sinash: ikkala `npm run dev` yurganda sonlar http://localhost:8787/natija da, kaliti `sinov`. Bir tashrifdan odatda 2 ta xabar ketadi. Server kuniga 40 000 tadan ortig'ini yozmaydi (`LIMIT`), chunki Cloudflare'ning bepul chegarasi onlayn o'yinga ham kerak.
+Kompyuterda sinash: ikkala `npm run dev` yurganda sonlar http://localhost:8787/natija da, kaliti `sinov`. Bir tashrifdan odatda 2 ta xabar ketadi. Server saytdan ham, CrazyGames'dan ham kuniga 30 000 tadan ortig'ini yozmaydi (`LIMIT`), chunki Cloudflare'ning bepul chegarasi onlayn o'yinga ham kerak.

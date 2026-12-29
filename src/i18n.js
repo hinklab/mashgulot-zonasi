@@ -21,7 +21,7 @@ function detect() {
   try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* eski brauzer */ }
   const l = pickLang({ q: new URLSearchParams(location.search).get('lang'), saved, old, langs: navigator.languages || [navigator.language], zone }); if (l !== saved) keep(l); return l;
 }
-function keep(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* xotira yopiq: til har safar qayta aniqlanadi */ } }
+function keep(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); return true; } catch { return false; /* xotira yopiq: til har safar qayta aniqlanadi */ } }
 
 export const lang = detect();
 /** Son yozuvi: 1 234 va 0,5 yoki 1,234 va 0.5 */
@@ -38,9 +38,11 @@ export function translator(l) {
   return (s, ...v) => { const key = typeof s === 'string' ? s : s.reduce((a, x, i) => a + `{${i - 1}}` + x), w = T.get(norm(key)); if (w === undefined) return typeof s === 'string' ? s.replace(/\|\w+$/, '') : s.reduce((a, x, i) => a + v[i - 1] + x); return fill(l, w, v); };
 }
 export const tr = translator(lang);
+/** Ismi yo'q yoki so'kinishli odamga server shu nomni beradi (server/names.js), ekranda u o'yinchining tilida ko'rinadi */
+export const NO_NAME = 'O\u2018yinchi', named = (n) => (n === NO_NAME ? tr(NO_NAME) : n);
 
 export function setLang(l) {
-  if (l === lang) return; keep(l); const u = new URL(location.href); u.searchParams.delete('lang'); if (u.href !== location.href) location.replace(u.href); else location.reload();
+  if (l === lang) return; const u = new URL(location.href); if (keep(l)) u.searchParams.delete('lang'); else u.searchParams.set('lang', l); if (u.href !== location.href) location.replace(u.href); else location.reload();
 }
 
 /** index.html dagi matnlar */

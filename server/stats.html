@@ -32,6 +32,7 @@ footer { display: grid; gap: 10px; color: var(--mute); font-size: 16px; max-widt
 <main id="all" hidden>
   <div class="top"><h1><small>Mashğulot Zonasi</small>Natijalar</h1><button id="again">Yangilash</button></div>
   <div class="pick">
+    <fieldset aria-label="Qayerdan kirgan"><label><input type="radio" name="src" value="days" checked>Sayt</label><label><input type="radio" name="src" value="portal">CrazyGames</label></fieldset>
     <fieldset aria-label="Davr"><label><input type="radio" name="span" value="7">7 kun</label><label><input type="radio" name="span" value="28" checked>28 kun</label><label><input type="radio" name="span" value="0">Butun davr</label></fieldset>
     <fieldset aria-label="Qurilma"><label><input type="radio" name="dev" value="pc" checked>Hammasi</label><label><input type="radio" name="dev" value="p">Telefon</label><label><input type="radio" name="dev" value="c">Kompyuter</label></fieldset>
   </div>
@@ -52,8 +53,10 @@ let data = null, key = mem.get();
 
 // ---------- sonlar ----------
 const picked = (n) => document.querySelector(`input[name=${n}]:checked`).value;
+/** Tanlangan daftar: sayt yoki portal. Portalda "birinchi marta" va "ertasiga qaytdi" sanalmaydi (src/stats.js), ularni CrazyGames o'z sahifasida ko'rsatadi */
+const portal = () => picked('src') === 'portal', book = () => data[picked('src')] || {};
 /** a..b kunlardagi jami sonlar. dev: 'p' - telefon, 'c' - kompyuter, 'pc' - hammasi */
-function sum(a, b = a, dev = picked('dev')) { const s = {}; for (let d = a; d <= b; d++) for (const x of dev) for (const [k, n] of Object.entries(data.days[d]?.[x] || {})) s[k] = (s[k] || 0) + n; return s; }
+function sum(a, b = a, dev = picked('dev')) { const s = {}; for (let d = a; d <= b; d++) for (const x of dev) for (const [k, n] of Object.entries(book()[d]?.[x] || {})) s[k] = (s[k] || 0) + n; return s; }
 /** Ertasiga qaytganlar: [qaytdi, birinchi marta kirgan]. Ertasi hali tugamagan kunlar kirmaydi */
 function back(a, b) { let n = 0, all = 0; for (let d = a; d <= Math.min(b, data.today - 2); d++) { all += sum(d).new || 0; n += sum(d + 1).back || 0; } return [n, all]; }
 const PLACE = { load: 'Ochilishini kutmay', fail: 'O‘yin ochilmadi (videokarta)', menu: 'Bosh menyuda, jang boshlamay', range: 'Shug‘ullanish zonasida', yard: 'Zavodda', wait: 'Onlayn xonada kutib', duel: 'Onlayn jangda' }, ORDER = ['load', 'fail', 'menu', '#', 'range', 'yard', 'wait', 'duel'];
@@ -73,11 +76,11 @@ addEventListener('scroll', hide, { passive: true });
 // ---------- chizish ----------
 function table(t, head, rows) { const tr = (L, tag) => { const r = el('tr'); r.append(...L.map((x) => el(tag, '', x))); return r; }, H = el('thead'), B = el('tbody'); H.append(tr(head, 'th')); B.append(...rows.map((r) => tr(r, 'td'))); t.replaceChildren(H, B); }
 function draw() {
-  hide(); const to = data.today, span = +picked('span'), first = Math.min(to, ...Object.keys(data.days).map(Number)), from = span ? to - span + 1 : first, s = sum(from, to), n = s.open || 0, [b, all] = back(from, to);
+  hide(); const to = data.today, span = +picked('span'), first = Math.min(to, ...Object.keys(book()).map(Number)), from = span ? to - span + 1 : first, s = sum(from, to), n = s.open || 0, [b, all] = back(from, to);
   $('few').hidden = n >= 50; $('few').textContent = n ? `Hozircha ${num(n)} ta kirish. Foizlar 50 tadan keyin ishonchliroq bo‘ladi.` : 'Bu davrda hali kirish yo‘q. O‘yin ochilishi bilan sonlar shu yerda ko‘rinadi.'; for (const id of ['kpi', 'placeF', 'dayF', 'fpsF']) $(id).hidden = !n; if (!n) return;
   $('kpi').replaceChildren(...[
-    ['Kirdi', num(n), `${num(s.new)} tasi birinchi marta`], ['Jang boshladi', pct(s.start, n), `${num(s.start)} ta kirishda`], ['1 daqiqa jang qildi', pct(s.min, n), 'kuchli o‘yinlarda 80%+'],
-    ['O‘rtacha vaqt', s.start ? time((s.sec || 0) / s.start) : '\u2013', 'kuchli o‘yinlarda 10+ daqiqa'], ['Ertasiga qaytdi', pct(b, all), all ? 'kuchli o‘yinlarda 10\u201315%' : 'birinchi kirishdan 2 kun keyin ko‘rinadi'],
+    ['Kirdi', num(n), portal() ? 'CrazyGames’dan' : `${num(s.new)} tasi birinchi marta`], ['Jang boshladi', pct(s.start, n), `${num(s.start)} ta kirishda`], ['1 daqiqa jang qildi', pct(s.min, n), 'kuchli o‘yinlarda 80%+'],
+    ['O‘rtacha vaqt', s.start ? time((s.sec || 0) / s.start) : '\u2013', 'kuchli o‘yinlarda 10+ daqiqa'], ['Ertasiga qaytdi', pct(b, all), portal() ? 'CrazyGames o‘z sahifasida ko‘rsatadi' : all ? 'kuchli o‘yinlarda 10\u201315%' : 'birinchi kirishdan 2 kun keyin ko‘rinadi'],
   ].map(([k, v, t]) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v), el('dd', 'sub', t)); return d; }));
   places(s, n); days(from, to); fps(from, to);
 }
@@ -92,8 +95,8 @@ function days(from, to) {
   const S = L.map(([a, b]) => sum(a, b)), top = Math.max(1, ...S.map((s) => s.open || 0)); let step = 1; for (let k = 1; top / step > 4; k *= 10) for (const m of [1, 2, 5]) if (top / step > 4) step = m * k; const max = Math.ceil(top / step) * step, P = $('plot'), every = Math.ceil(L.length / (innerWidth < 760 ? 4 : 7)), title = ([a, b]) => (a === b ? date(a) : `${date(a)} \u2013 ${date(b)}`), hi = S.findIndex((s) => s.open === top);
   $('dayH').textContent = { 1: 'Kunlar', 7: 'Haftalar', 30: '30 kunliklar' }[g] + ' bo‘yicha kirishlar'; $('dayS').textContent = hi < 0 ? '' : `Eng ko‘pi: ${title(L[hi])}, ${num(top)} ta`; P.replaceChildren();
   for (let v = 0; v <= max; v += step) { const h = el('hr'), t = el('span', 'tick', num(v)); h.style.bottom = t.style.bottom = (v / max) * 100 + '%'; P.append(h, t); }
-  S.forEach((s, i) => { const c = el('div', 'col'), f = el('i'); f.style.height = ((s.open || 0) / max) * 100 + '%'; c.append(f); if ((L.length - 1 - i) % every === 0) c.append(el('small', '', date(L[i][0]))); c.tabIndex = i === L.length - 1 ? 0 : -1; hint(c, title(L[i]), [['Kirdi', num(s.open)], ['Birinchi marta', num(s.new)], ['Jang boshladi', num(s.start)]]); P.append(c); });
-  table($('dayT'), [{ 1: 'Kun', 7: 'Hafta', 30: '30 kun' }[g], 'Kirdi', 'Birinchi marta', 'Jang boshladi', '1 daqiqa', 'O‘rtacha vaqt', 'Ertasiga qaytdi'], S.map((s, i) => { const [b, all] = back(...L[i]); return [title(L[i]), num(s.open), num(s.new), num(s.start), num(s.min), s.start ? time((s.sec || 0) / s.start) : '\u2013', pct(b, all)]; }).filter((r, i) => S[i].open).reverse());
+  S.forEach((s, i) => { const c = el('div', 'col'), f = el('i'); f.style.height = ((s.open || 0) / max) * 100 + '%'; c.append(f); if ((L.length - 1 - i) % every === 0) c.append(el('small', '', date(L[i][0]))); c.tabIndex = i === L.length - 1 ? 0 : -1; hint(c, title(L[i]), [['Kirdi', num(s.open)], ...(portal() ? [] : [['Birinchi marta', num(s.new)]]), ['Jang boshladi', num(s.start)]]); P.append(c); });
+  table($('dayT'), [{ 1: 'Kun', 7: 'Hafta', 30: '30 kun' }[g], 'Kirdi', 'Birinchi marta', 'Jang boshladi', '1 daqiqa', 'O‘rtacha vaqt', 'Ertasiga qaytdi'], S.map((s, i) => { const [b, all] = back(...L[i]); return [title(L[i]), num(s.open), portal() ? '\u2013' : num(s.new), num(s.start), num(s.min), s.start ? time((s.sec || 0) / s.start) : '\u2013', pct(b, all)]; }).filter((r, i) => S[i].open).reverse());
 }
 $('plot').onkeydown = (e) => { const d = { ArrowLeft: 'previousElementSibling', ArrowRight: 'nextElementSibling' }[e.key], c = d && document.activeElement[d]; if (c?.classList.contains('col')) { e.preventDefault(); c.focus(); } };
 /** Har darajaning rangi bilan birga shakli ham bor: doira, uchburchak, kvadrat */

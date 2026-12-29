@@ -1,6 +1,7 @@
-import { tr } from './i18n.js';
+import { tr, named, NO_NAME } from './i18n.js';
 import { SERVER } from './net.js';
 import { levelTitle } from './levels.js';
+import { share, sharing } from './portal.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 /** Sinovda bitta brauzerda bir nechta odam bo'lishi uchun: ?p=1, ?p=2 */
@@ -43,8 +44,9 @@ export class Friends {
     const s = this.#status(); if (s !== this.st) { if (s !== this.stN) { this.stN = s; this.stT = now; } else if (now - this.stT > 1500) { this.st = s; this.#send({ c: 'st', v: s }); } } else this.stN = s;
   }
   #take(m) {
-    const f = this.list?.f.find((x) => x.c === m.to);
+    const f = this.list?.f.find((x) => x.c === m.to), anon = m.n === NO_NAME; for (const x of [m, ...(m.f || []), ...(m.in || [])]) if (x.n) x.n = named(x.n); if (m.pal) m.pal = named(m.pal);
     switch (m.c) {
+      case 'name': { const no = anon && this.g.name !== NO_NAME; this.say(no ? tr('Bu ism mos kelmadi, boshqalar sizni \u201cO\u2018yinchi\u201d deb ko\u2018radi.') : '', no); break; }
       case 'list': if (!this.up) { this.up = true; this.lost = false; this.tries = 0; if (this.id.neu) { delete this.id.neu; mem.set(this.id); navigator.storage?.persist?.().catch?.(() => {}); } } this.list = m; this.#sort(); this.render(); break;
       case 'f': if (f) { f.on = m.on; f.st = m.st; f.n = m.n; this.#sort(); this.render(); } break;
       case 'ask': this.g.audio.ring(); this.#note(tr`${m.n} do\u2018st bo\u2018lmoqchi`, tr('Javobni \u201cDo\u2018stlar\u201d oynasida berasiz')); this.#send({ c: 'list' }); break;
@@ -84,15 +86,14 @@ export class Friends {
   say(t, bad) { $('frMsg').textContent = t; $('frMsg').className = bad ? 'bad' : ''; }
   #tell(t, bad) { if (this.g.net.room && this.g.scr.name === 'coop') this.g.scr.lobby(t); else this.say(t, bad); }
   async #share() {
-    if (!this.up) return; const c = this.id.c, url = `${location.origin}${location.pathname}#dost=${c}`;
-    try { if (this.g.touch.on && navigator.share) await navigator.share({ title: 'Mashg\u2018ulot Zonasi', text: tr`Meni do\u2018st qilib qo\u2018shing. Kodim: ${spaced(c)}`, url }); else { await navigator.clipboard.writeText(url); this.say(tr('Havola nusxalandi. Uni do\u2018stingizga yuboring.')); } } catch (e) { if (e?.name !== 'AbortError') this.say(tr`Nusxalab bo\u2018lmadi. Kodni ayting: ${spaced(c)}`, true); }
+    if (!this.up) return; const c = this.id.c; await share(this.g, { hash: 'dost=' + c, code: spaced(c), text: tr`Meni do\u2018st qilib qo\u2018shing. Kodim: ${spaced(c)}` }, (t, bad) => this.say(t, bad));
   }
   #button(txt, label, f, cls) { const b = el('button', cls, txt); b.type = 'button'; b.setAttribute('aria-label', label); b.onclick = f; return b; }
   /** "Chaqirish" tugmasi: bosilgach 15 soniya kutadi */
   #callB(f) { const s = this.sent.get(f.c), w = !!s && !!this.g.net.room && s.room === this.g.net.code && performance.now() - s.t < AGAIN, b = this.#button(w ? tr('Chaqirildi') : tr('Chaqirish'), tr`${f.n}ni o\u2018yinga chaqirish`, () => this.call(f.c), 'call'); b.disabled = w; return b; }
   render() {
     const L = this.list, box = $('frList'), act = document.activeElement, key = box.contains(act) || $('coPals').contains(act) ? act.getAttribute('aria-label') : '', n = L?.in.length || 0; $('palN').textContent = n || ''; $('palN').hidden = !n; $('palsB').setAttribute('aria-label', n ? tr`Do\u2018stlar, ${n} ta yangi so\u2018rov` : tr('Do\u2018stlar'));
-    $('frNum').textContent = this.up ? spaced(this.id.c) : '\u2013'; $('frLink').disabled = !this.up; $('frLink').textContent = this.g.touch.on && navigator.share ? tr('Yuborish') : tr('Nusxalash'); $('frWait').hidden = this.up && !!L; $('frWait').textContent = this.lost ? tr('Serverga ulanib bo\u2018lmadi. Internetni tekshiring, o\u2018yin o\u2018zi qayta urinadi.') : tr('Ulanmoqda\u2026');
+    $('frNum').textContent = this.up ? spaced(this.id.c) : '\u2013'; $('frLink').disabled = !this.up; $('frLink').textContent = sharing(this.g) ? tr('Yuborish') : tr('Nusxalash'); $('frWait').hidden = this.up && !!L; $('frWait').textContent = this.lost ? tr('Serverga ulanib bo\u2018lmadi. Internetni tekshiring, o\u2018yin o\u2018zi qayta urinadi.') : tr('Ulanmoqda\u2026');
     const row = (cls, name, st, ...b) => { const li = el('li', cls), t = el('div'); t.append(el('b', '', name), el('span', '', st)); li.append(t, ...b); return li; }, X = [];
     if (L && this.up) {
       for (const x of L.in) X.push(row('ask', x.n, tr('do\u2018st bo\u2018lmoqchi'), this.#button(tr('Qabul'), tr`${x.n} so\u2018rovini qabul qilish`, () => this.#send({ c: 'yes', to: x.c }), 'call'), this.#button(tr('Rad'), tr`${x.n} so\u2018rovini rad etish`, () => this.#send({ c: 'no', to: x.c }))));

@@ -1,12 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { stats } from './stats.js';
+import { clean } from './names.js';
+import { allowed } from './origin.js';
 export { Stats } from './stats.js';
 
 /** TEAM - jangda bir jamoaga sig'adigan odam, MUTE - o'yin paytida shuncha jim turgan soket uzilgan hisoblanadi */
 const TEAM = 4, KEEP = 10 * 60e3, BIG = 8192, RATE = 60, MUTE = 10e3, LV = /^[a-z0-9-]{1,16}$/;
 /** Shu turdagi xonaga kira oladigan eng eski sayt versiyasi. Sayt yangilangandan keyin ham ochiq turgan eski sahifalar zavod va janglarda ishlayveradi */
 const NEED = { coop: 0, duel: 3, level: 4 };
-const clean = (s) => [...String(s || '').replace(/[\p{C}<>]/gu, '').trim()].slice(0, 14).join('') || 'O\u2018yinchi';
 const size = (x) => (/^[1-4]$/.test(x) ? +x : 1);
 
 export default {
@@ -15,7 +16,7 @@ export default {
     if (path === '/son' || path === '/natija' || path === '/natija/son') return stats(req, env, path);
     if (!m && !find && !me) return new Response('Mashg\u2018ulot Zonasi serveri ishlayapti', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket kerak', { status: 426 });
-    if (!env.ORIGINS.split(',').includes(req.headers.get('Origin'))) return new Response('Ruxsat yo\u2018q', { status: 403 });
+    if (!allowed(req.headers.get('Origin'), env.ORIGINS)) return new Response('Ruxsat yo\u2018q', { status: 403 });
     if (find) { const n = size(u.searchParams.get('n')); return env.QUEUE.get(env.QUEUE.idFromName(n > 1 ? 'duel' + n : 'duel')).fetch(req); }
     if (me) return env.USERS.get(env.USERS.idFromName(me[1])).fetch(req);
     return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
@@ -78,7 +79,7 @@ export class Room extends DurableObject {
 
   /** Kim hostligini aniqlaydi va hammaga xona holatini yuboradi */
   async sync(skip, bye) {
-    const L = this.list(skip), r = this.r; r.seen = Date.now(); if (!L.length) { r.started = false; return this.save(); }
+    const L = this.list(skip), r = this.r; r.seen = Date.now(); if (!L.length) { r.started = false; r.known = {}; return this.save(); }        // o'yin tugadi, ismlar ham o'chadi
     const ok = L.filter((x) => !x[1].away), now = L.find((x) => x[1].slot === r.host), own = L.find((x) => x[1].pid === r.owner);
     r.host = r.started ? (now && !now[1].away ? r.host : (ok[0] || L[0])[1].slot) : (own || L[0])[1].slot; await this.save();
     const list = L.map(([, a]) => ({ s: a.slot, n: a.name, a: a.away, r: a.ready, t: a.t || 0, b: a.busy ? 1 : 0 })), all = r.started && r.mode === 'duel' ? Object.values(r.known).filter((x) => x.n) : undefined; for (const [w, a] of L) this.send(w, { c: 'room', mode: r.mode || 'coop', bye, code: r.code, host: r.host, own: (own || L[0])[1].slot, lv: r.mode === 'level' ? r.lv : undefined, started: r.started, you: a.slot, size: r.size || 0, list, all });
@@ -145,7 +146,7 @@ export class User extends DurableObject {
     let m; try { m = JSON.parse(msg); } catch { return; } if (!m || typeof m !== 'object') return; if (!a.ok) { if (m.c === 'hi') await this.enter(ws, a, m); return; }
     const me = a.code, u = this.u, to = CODE.test(m.to) ? String(m.to) : '', no = (e) => this.send(ws, { c: 'err', e, to });
     if (m.c === 'st') { const st = [0, 1, 2].includes(m.v) ? m.v : 0; if (st === a.st) return; const was = this.state().st; a.st = st; ws.serializeAttachment(a); if (this.state().st !== was) await this.spread(me); }
-    else if (m.c === 'name') { const n = clean(m.n); if (n === u.n) return; u.n = n; await this.save(); await this.spread(me); }
+    else if (m.c === 'name') { const n = clean(m.n); this.send(ws, { c: 'name', n }); if (n === u.n) return; await this.rename(me, n); await this.spread(me); }
     else if (m.c === 'list') await this.list(me);
     else if (!to) no('none');
     else if (m.c === 'add') {
@@ -163,9 +164,11 @@ export class User extends DurableObject {
   async enter(ws, a, m) {
     const bad = (e) => { this.send(ws, { c: 'err', e }); ws.close(4000, e); }; if (typeof m.key !== 'string' || !/^[0-9a-f]{32}$/.test(m.key)) return bad('key'); const k = await hash(a.code + m.key);
     if (!this.u) { if (!m.neu) return bad('key'); this.u = { k, n: clean(m.n), f: {}, in: {}, out: {}, no: {} }; await this.save(); } else if (this.u.k !== k) return bad('key');
-    const n = clean(m.n); if (n !== this.u.n) { this.u.n = n; await this.save(); } const L = this.live(); if (L.length > 5) { L[0][0].serializeAttachment(null); L[0][0].close(4001, 'eski'); }
+    const n = clean(m.n); if (n !== this.u.n) await this.rename(a.code, n); const L = this.live(); if (L.length > 5) { L[0][0].serializeAttachment(null); L[0][0].close(4001, 'eski'); }
     a.ok = 1; a.at = Date.now(); a.st = [0, 1, 2].includes(m.st) ? m.st : 0; ws.serializeAttachment(a); await this.list(a.code);
   }
+  /** Yangi ism. Do'stlar uni spread() dan biladi, javob bermaganlarning daftaridagi so'rovda esa shu yerda almashadi: eski ism hech qayerda qolmaydi */
+  async rename(me, n) { this.u.n = n; await this.save(); await Promise.allSettled(Object.keys(this.u.out).map((c) => this.pal(c).renamed(me, n))); }
   /** Hamma do'stga o'z holatini aytadi, ularnikini so'raydi: { kod: holat | null (do'stlikdan chiqargan) } */
   async spread(me, skip) { const my = this.state(skip), C = Object.keys(this.u.f), R = await Promise.allSettled(C.map((c) => this.pal(c).seen(me, my))); return Object.fromEntries(C.map((c, i) => [c, R[i].value])); }
   async list(me) {
@@ -186,6 +189,7 @@ export class User extends DurableObject {
     if (Date.now() - (u.no[from] || 0) < 7 * DAY) return 'ok';        // rad etilgan odam buni bilmaydi va qayta-qayta bezovta qila olmaydi
     if (u.in[from] === undefined && Object.keys(u.in).length >= ASKS) return 'many'; const neu = u.in[from] === undefined; u.in[from] = n; await this.save(); if (neu) this.tell({ c: 'ask', to: from, n }); return 'ok';
   }
+  async renamed(from, n) { const u = this.u; if (u?.in[from] === undefined || u.in[from] === n) return; u.in[from] = n; await this.save(); }
   /** So'rovim qabul qilindi. So'rov bekor qilingan yoki joy qolmagan bo'lsa, rad javobi qaytadi */
   async agree(from, n) { const u = this.u; if (!u) return false; if (u.f[from]) return true; if (!u.out[from] || Object.keys(u.f).length >= PALS) return false; delete u.out[from]; delete u.in[from]; u.f[from] = { n, at: Date.now() }; await this.save(); this.tell({ c: 'pal', to: from, n }); return true; }
   /** Narigi tomon do'stlikdan chiqardi yoki so'rovini qaytarib oldi */
